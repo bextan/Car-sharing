@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Kerb operations</title>
+<style>:root{--k:#16202b;--m:#5b6875;--l:#d5dbe2}*{box-sizing:border-box}body{margin:0;font:15px/1.45 "Segoe UI",sans-serif;color:var(--k);background:#eef1f4}header{background:var(--k);color:#fff;padding:13px 26px;display:flex;justify-content:space-between;font:600 22px Bahnschrift,sans-serif}header input{font:14px "Segoe UI";padding:5px 8px;width:280px}
+main{padding:16px 26px;display:grid;gap:16px;grid-template-columns:1fr 1fr}section{background:#fff;border:1px solid var(--l);padding:14px 18px}h2{font:600 18px Bahnschrift,sans-serif;margin:0 0 8px}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--l)}th{color:var(--m)}button{font:inherit;border:1px solid var(--k);background:#fff;cursor:pointer}</style></head><body>
+<header>Kerb operations <input id="t" placeholder="staff token" aria-label="staff token"></header><main>
+<section><h2>Trips the saga is working on</h2><table id="u"></table></section><section><h2>Open damage reports</h2><table id="d"></table></section><section style="grid-column:1/-1"><h2>Cars</h2><table id="c"></table></section></main>
+<script>
+const $=i=>document.getElementById(i);$("t").value=new URLSearchParams(location.hash.slice(1)).get("t")||"";
+async function api(m,p,b){const r=await fetch(p,{method:m,body:b&&JSON.stringify(b),headers:{"Content-Type":"application/json",Authorization:"Bearer "+$("t").value}}),j=await r.json();if(!r.ok)throw Error(j.error);return j}
+const row=(c,t="td")=>{const r=document.createElement("tr");for(const x of c){const e=document.createElement(t);x instanceof Node?e.append(x):e.textContent=x??"";r.append(e)}return r};
+async function part(i,f){try{$(i).replaceChildren(...await f())}catch(e){$(i).replaceChildren(row([e.message]))}}
+function load(){part("u",async()=>[row(["Trip","Car","State","Tries","Last reason"],"th"),...(await api("GET","/unfinished-trips")).trips.map(t=>row([t.id.slice(0,8),t.car,t.state,t.tries,t.reason]))]);
+part("d",async()=>[row(["No.","Car","Severity","Text",""],"th"),...(await api("GET","/damage-reports")).reports.map(r=>{const b=document.createElement("button");b.textContent="Repaired";b.onclick=async()=>{await api("POST",`/damage-reports/${r.id}/close`,{});load()};return row([r.id,r.car,r.severity,r.text,b])})]);
+part("c",async()=>[row(["No.","Plate","Model","Charge","State"],"th"),...(await api("GET","/cars")).cars.map(c=>row([c.id,c.plate,c.model,c.charge+" %",c.state]))])}
+load();setInterval(load,3000);
+</script></body></html>
