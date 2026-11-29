@@ -1,0 +1,188 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Kerb: the project explained</title><style>
+:root{--k:#16202b;--m:#5b6875;--l:#d5dbe2;--fog:#f2f4f6;--b:#1b4d8f;--bl:#dfe8f3;--y:#f2c230;--r:#b23a24;--rl:#f7e1db;--g:#dcebdc}
+@page{size:A4;margin:18mm 20mm 19mm;@bottom-right{content:counter(page);font:9pt "Segoe UI";color:#5b6875}@bottom-left{content:"Kerb: car sharing as microservices";font:9pt "Segoe UI";color:#5b6875}}
+@page cover{margin:0;@bottom-right{content:none}@bottom-left{content:none}}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font:10.2pt/1.5 "Segoe UI",sans-serif;color:var(--k)}
+h1,h2,h3{font-family:Bahnschrift,"Segoe UI";font-weight:600;line-height:1.18;break-after:avoid;text-wrap:balance}
+h1{font-size:20pt;margin:0 0 5mm}h1.ch{margin-top:8mm;background:var(--b);color:#fff;padding:2.2mm 5mm 2.4mm;border-radius:1.4mm;font-size:17pt}h1.brk{break-before:page;margin-top:0}
+h2{font-size:13pt;margin:6mm 0 2mm}h3{font-size:11pt;margin:4mm 0 1mm}p{margin:0 0 2.5mm;orphans:3;widows:3}ul,ol{margin:0 0 3mm;padding-left:5.5mm}li{margin-bottom:1mm}
+code{font:9.1pt Consolas,monospace}pre{font:8.4pt/1.4 Consolas,monospace;background:var(--fog);padding:3mm 4mm;margin:2mm 0 4mm;white-space:pre-wrap;break-inside:avoid}pre code{font:inherit}
+table{break-inside:avoid;border-collapse:collapse;width:100%;margin:2mm 0 4mm;font-size:9.3pt;line-height:1.37}th,td{text-align:left;vertical-align:top;padding:1.5mm 2mm;border-bottom:.6pt solid var(--l)}thead th{border-bottom:1.2pt solid var(--k);font-weight:600}tr{break-inside:avoid}
+figure{margin:3mm 0 4.5mm;break-inside:avoid}figure svg,figure img{width:100%;display:block;overflow:visible}figure img{border:.6pt solid var(--l)}figcaption{font-size:8.8pt;color:var(--m);margin-top:1.6mm}
+.lead{font-size:12pt}.note{background:var(--bl);padding:3mm 4mm;margin:3mm 0 4mm;break-inside:avoid}.note p:last-child{margin:0}.small{font-size:8.8pt;color:var(--m)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:7mm}.two>div{break-inside:avoid}.kp{display:grid;grid-template-columns:repeat(4,1fr);margin:4mm 0;border:1.2pt solid var(--k)}.kp div{font-size:8.8pt;line-height:1.35;color:var(--m);padding:2.5mm 3mm}.kp div+div{border-left:1.2pt solid var(--k)}.kp b{display:block;font:600 18pt/1.15 Bahnschrift;color:var(--b)}
+.bn{break-inside:avoid;margin:0 0 5mm}.bn h3{font-size:12pt}.bn dl{display:grid;grid-template-columns:23mm 1fr;gap:.7mm 3mm;margin:1mm 0 2mm}dt{color:var(--m)}dd{margin:0}
+.score th,.score td{padding:1.3mm 1mm;text-align:center}.score tbody th,.score thead th:first-child{text-align:left;font-weight:400;white-space:nowrap}.score thead th{font-weight:600;vertical-align:bottom}.s1{background:#f7e1db}.s2{background:#faf0e6}.s3{background:#f5f6f7}.s4{background:#e6f0e6}.s5{background:#c8dfc8}.score .us{border-left:1.5pt solid var(--b);border-right:1.5pt solid var(--b)}.score .sum>*{font-weight:600;border-top:1.2pt solid var(--k)}
+.faults td{text-align:center}.faults th{font-weight:600}.faults thead th:not(:first-child){text-align:center}.faults .ok{background:var(--g)}.faults .no{background:var(--rl);font-weight:600}
+td.r{text-align:center;font-weight:600;white-space:nowrap}.lo{background:var(--g)}.mid{background:#fbf1d3}.hi{background:var(--rl)}
+.tocrow{display:flex;gap:2mm;align-items:baseline;margin-bottom:1.8mm}.tocrow i{flex:1;border-bottom:.7pt dotted var(--l)}.tocrow b{font-weight:400}
+.cover{page:cover;width:210mm;height:297mm;background:#2b333b;break-after:page;position:relative;overflow:hidden;color:#fff}.bay{position:absolute;background:#fff}.sign{position:absolute;left:22mm;top:26mm;width:112mm;background:var(--b);border:2.4mm solid #fff;outline:1.2mm solid var(--b);border-radius:6mm;padding:13mm 12mm}.sign h1{font-size:62pt;line-height:.95;margin:0}.plate{position:absolute;left:22mm;top:128mm;width:112mm;background:#fff;color:var(--k);border-radius:3mm;padding:6mm 9mm;font-size:12.5pt;line-height:1.45}
+</style></head><body>
+<div class="cover">
+<div class="bay" style="left:0;top:196mm;width:210mm;height:2.6mm"></div><div class="bay" style="left:30mm;top:196mm;width:2.6mm;height:101mm"></div><div class="bay" style="left:104mm;top:196mm;width:2.6mm;height:101mm"></div><div class="bay" style="left:178mm;top:196mm;width:2.6mm;height:101mm"></div>
+<svg style="position:absolute;left:110mm;top:202mm;width:64mm;height:92mm" viewBox="0 0 64 92" aria-hidden="true"><rect x="10" y="6" width="44" height="82" rx="13" fill="#f2c230"/><path d="M16 30Q32 22 48 30L45 40H19Z" fill="#16202b"/><path d="M19 70H45L48 78Q32 83 16 78Z" fill="#16202b"/><rect x="19" y="43" width="26" height="24" rx="3" fill="#e0b021"/><rect x="5" y="32" width="5" height="6" rx="2" fill="#f2c230"/><rect x="54" y="32" width="5" height="6" rx="2" fill="#f2c230"/></svg>
+<div class="sign"><h1>Kerb</h1><p style="font:600 19pt/1.25 Bahnschrift;margin:7mm 0 0">Car sharing as microservices</p></div>
+<div class="plate"><b>The project explained:</b> idea, pattern, decisions, pros and cons, bottlenecks and solutions<br><br>Bexultan Yerzhanov<br>Advanced Software Architecture<br>1 December 2026</div>
+</div>
+
+<h1>Contents</h1>{{toc}}
+<div class="note" style="margin-top:8mm"><p>This document explains the whole project. <b>SRS.md</b> specifies what the system must do, <b>ADR.md</b> contains the twelve architecture decisions with their alternatives, <b>Presentation.pdf</b> is the talk. The code, the tests and the measurements are in the same folder.</p></div>
+
+<h1 class="ch brk">1. The project on one page</h1>
+<p class="lead">A person finds a car at the roadside, unlocks it with a phone, drives, parks and walks away. Kerb is the system behind this: map, reservation, trip, price, payment, damage.</p>
+<p>The difficult part lies between "unlock" and "drive". Money is blocked at a bank, a door is opened by radio, a record is written. There is no common transaction for these three, and each can fail or stay silent. The project shows how seven independent services still tell one story, and what this costs.</p>
+<table><thead><tr><th style="width:37mm">Question</th><th>Short answer</th></tr></thead><tbody>
+<tr><td>Does it exist in reality?</td><td>Yes. In January 2026, 24,800 free-floating cars of six providers stood in 53 German municipalities (Bundesverband CarSharing).</td></tr>
+<tr><td>Which pattern?</td><td>Microservices: seven services, a database for each except Map, one gateway.</td></tr>
+<tr><td>Why this pattern?</td><td>A person must be able to end a trip while other parts are down. Card data must stay in one place. Several teams release separately.</td></tr>
+<tr><td>What is its price?</td><td>No common transaction. A start takes 9.5 ms instead of 0.8 ms, and correctness needs a mechanism of its own: the saga.</td></tr>
+<tr><td>What did measuring show?</td><td>Each safety rule is necessary: without any one of them, trips end inconsistent. Two expected reasons, high load and a faster map, turned out to be wrong.</td></tr>
+<tr><td>What is built?</td><td>About 1,250 lines of Python, 36 of 42 functional requirements, 105 tests, seven experiments. Nothing to install.</td></tr></tbody></table>
+<div class="kp"><div><b>0 of 1,870</b>fault scenarios left money, car and record in contradiction</div><div><b>0 of 2,922</b>trips damaged by 45 kills of running services</div><div><b>6 of 8</b>outages leave the end of a trip working</div><div><b>93 of 93</b>planted faults detected by the tests</div></div>
+<p class="small">All numbers were measured on one computer (Windows 11, 8 threads, Python 3.14), on which all services and the load generators ran together. The bank and the car are simulated without delay. The numbers show proportions; a real installation has to repeat them.</p>
+
+<h1 class="ch">2. The problem</h1>
+<ul><li><b>A trip spans things that cannot be changed together.</b> There is no transaction over a bank, a car door and a database.</li>
+<li><b>Silence is the normal error.</b> The car stands in a garage, the bank needs ten seconds, a process is restarted. Whoever asked does not know whether it happened.</li>
+<li><b>Every mistake is expensive in a different way.</b> A double charge costs trust. An open car without a trip costs a car. A trip that cannot be ended keeps a person standing in the rain while the minutes are counted.</li>
+<li><b>The parts live differently.</b> The map is read all the time and may be a moment old. Cards should be seen by as few programs as possible. Tariffs change every month.</li></ul>
+
+<h1 class="ch brk">3. The idea: one trip</h1>
+<figure>{{fig:saga}}<figcaption>The saga of a trip. Blue steps can be undone, the yellow one cannot. The steps are ordered so that the cheapest come first.</figcaption></figure>
+<p>The demonstration (<code>python demo.py</code>) starts nine processes and plays six scenes:</p>
+<ol><li>A normal trip. An attempt to end it outside the service area is refused, and the trip goes on.</li>
+<li>The car does not answer after the money has been blocked. The saga goes back and the money is free again.</li>
+<li>Payments is stopped during a trip. The trip can be ended, the bill follows later and is charged once.</li>
+<li>Fleet is down, so a start hangs half-way: money blocked, car still closed. Then Trips, which conducts the start, is killed. After the restart it continues by itself, and the trip is active.</li>
+<li>A card has no cover at the end. The drive cannot be undone, so it becomes a debt, and the account is closed until it is paid.</li>
+<li>Somebody reports serious damage. The car disappears from the map, although nobody has called Map.</li></ol>
+<figure style="width:76%">{{img:app.png|App for customers}}<figcaption>The app of the running program during a trip. The number on a car is its charge.</figcaption></figure>
+<figure>{{img:staff.png|Page for operations}}<figcaption>Operations, while Payments is stopped. Two trips have ended, their bills wait, and the reason is visible.</figcaption></figure>
+
+<h1 class="ch">4. What the system must be good at</h1>
+<table><thead><tr><th style="width:38mm">Quality</th><th>Where it comes from</th><th>How it is checked</th></tr></thead><tbody>
+<tr><td><b>1. Consistency</b></td><td>money, door and record must tell one story</td><td>faults at every call, alone and in pairs: 0 contradictions</td></tr>
+<tr><td><b>2. Failure isolation</b></td><td>nobody may be trapped in a trip</td><td>each service is stopped, people try everything</td></tr>
+<tr><td><b>3. Protection of card data</b></td><td>rules of the card industry</td><td>an automatic check searches all other services</td></tr>
+<tr><td><b>4. Resistance to hanging parts</b></td><td>slow is worse than dead</td><td>Payments accepts calls and never answers</td></tr>
+<tr><td><b>5. Freshness of the map</b></td><td>a car that is gone annoys customers</td><td>time until a reserved car disappears</td></tr>
+<tr><td><b>6. Response time</b></td><td>somebody stands in front of the car</td><td>95 % of the starts below one second</td></tr></tbody></table>
+<p><b>And the load?</b> It is small, and this was checked before the pattern was chosen. An average free-floating provider has 24,800 / 6 = 4,133 cars. With an assumed 5 trips per day and 12 % of them in the busiest hour, the peak is 0.69 trips per second. With tenfold reserve, 7 per second are required. The load alone would never justify microservices.</p>
+
+<h1 class="ch brk">5. Choosing the pattern</h1>
+<p>Four structures were compared with eight criteria. The weights come from the order of importance above. Each rating from 1 (poor) to 5 (good) is explained in ADR-01.</p>
+{{matrix}}
+<p>A sum is only as good as its weights, which are opinions. Two checks make the result more reliable:</p>
+<ul><li><b>Leaving out one criterion.</b> Whichever criterion is removed, microservices keep the highest sum. Without failure isolation the lead shrinks to one point (79 to 78).</li>
+<li><b>Another situation.</b> With one small team, independent release and scaling become unimportant and ease of operation becomes important. The sums are then 89, <b>90</b>, 71 and 82: a few services with one database win.</li></ul>
+<div class="note"><p><b>The honest result:</b> the pattern is justified by the isolation of failures and by several independent teams. Without both of these, a modular monolith or a few larger services would be the better choice. The low rating for correctness is the weak point, and most of this project is the answer to it.</p></div>
+
+<h1 class="ch">6. The architecture</h1>
+<figure>{{fig:topology}}<figcaption>Seven services. Only Trips waits for others, and none of those it waits for waits for anybody. Pale lines from the gateway: addresses for customers and staff.</figcaption></figure>
+<table><thead><tr><th style="width:22mm">Service</th><th>Decides alone</th><th>Changes when</th></tr></thead><tbody>
+<tr><td><b>Accounts</b></td><td>who somebody is, and whether this person may drive</td><td>the law or the registration changes</td></tr>
+<tr><td><b>Fleet</b></td><td>one car for one person, the service area, blocked cars</td><td>the operation of the cars changes</td></tr>
+<tr><td><b>Pricing</b></td><td>tariffs and the price formula</td><td>there is a campaign</td></tr>
+<tr><td><b>Payments</b></td><td>one hold and one charge per trip, debts</td><td>the provider or the accounting changes</td></tr>
+<tr><td><b>Trips</b></td><td>one running trip per person, the order of the steps</td><td>the process of a trip changes</td></tr>
+<tr><td><b>Damage</b></td><td>reports and the last driver</td><td>insurance or workshop change</td></tr>
+<tr><td><b>Map</b></td><td>nothing: it is a view</td><td>the app changes</td></tr></tbody></table>
+<h2>How the boundaries were found</h2>
+<p>A rule that needs data from two services can only hold eventually. A rule within one service can hold at once. The boundaries therefore follow the rules that must hold at once. The most important question was where the reservation belongs. It became part of the car, in Fleet, because there people really compete: thirty persons for one car are decided by one statement in one database.</p>
+<h2>Calls and events</h2>
+<p>A <b>call</b> is used where somebody needs the answer now. This is only the case within a trip. Everything else is an <b>event</b>: it is written in the same transaction as the change it reports, and interested services pull it every 0.2 s. They store its effect together with the position reached, so that it takes effect exactly once, even if it is read twice. No broker has to be installed.</p>
+<h2>Three outcomes</h2>
+<figure>{{fig:outcomes}}</figure>
+<h2>The heart of the system</h2>
+<p>This function carries a trip on. A request uses it, the recovery loop uses it, and a restarted process uses it. There is no second path for the case of an error, which would never be practised.</p>
+{{code:kerb/services/trips.py:def advance}}
+
+<h1 class="ch">7. The rules that keep a trip consistent</h1>
+<p>Five things can go wrong at each of the seven calls of a trip: the request is lost, the request arrives much too late, the answer is lost, the caller crashes before or after the call. Four rules answer all of them:</p>
+<table><tbody><tr><td style="width:44mm"><b>1. State first</b></td><td>The new state is stored before anything is asked. After a crash, the recovery loop finds the trip and continues.</td></tr>
+<tr><td><b>2. Repeatable steps</b></td><td>Every step is identified by its trip. A repetition returns the first result, also at the bank.</td></tr>
+<tr><td><b>3. Cancellation marks</b></td><td>Undoing leaves a mark, even if there was nothing to undo. A message that arrives afterwards is refused.</td></tr>
+<tr><td><b>4. Conditional changes</b></td><td>A state only changes if it is still the expected one. Two workers cannot contradict each other.</td></tr></tbody></table>
+<p>The third rule is the least obvious one:</p>
+<figure>{{fig:late}}<figcaption>A hold is delayed in the network. Meanwhile, the trip is cancelled. Yellow: the mark.</figcaption></figure>
+<h2>Is every rule necessary?</h2>
+<p>This was tested by taking rules away. All five faults were placed at every call, alone (70 scenarios) and in pairs (1,800), with immediate and with much too late continuation. Afterwards, six invariants were checked, for example "a car is in use if and only if an active trip has it".</p>
+<figure>{{fig:chart_rules}}<figcaption>Trips that end inconsistent. Experiment e1. The fourth rule is covered by tests of concurrent workers.</figcaption></figure>
+<div class="note"><p><b>The most instructive line is the second one.</b> Without cancellation marks, all 70 single faults are handled correctly. Only combinations of two faults reveal the mistake, in 48 of 1,800 cases. Ordinary tests would never find it.</p></div>
+
+<h1 class="ch">8. The decisions</h1>
+<table style="break-inside:auto"><thead><tr><th style="width:12mm">ADR</th><th>Decision</th><th>Rejected</th><th>What it costs</th></tr></thead><tbody>
+<tr><td>01</td><td>Microservices</td><td>modular monolith, shared database, only events</td><td>nine processes, twelve times the latency</td></tr>
+<tr><td>02</td><td>Boundaries follow rules that must hold at once</td><td>a service per data object or per step</td><td>number of debts exists twice</td></tr>
+<tr><td>03</td><td>A private database for each service</td><td>shared schema, shared server</td><td>no joins, no common backup</td></tr>
+<tr><td>04</td><td>Orchestrated saga for the trip</td><td>two-phase commit, choreography</td><td>Trips is needed for every trip</td></tr>
+<tr><td>05</td><td>Stored state, repeatable steps, marks</td><td>memory, log of all steps</td><td>every provider must cooperate</td></tr>
+<tr><td>06</td><td>The end of a trip waits only for the lock</td><td>waiting for the bill, or for nothing</td><td>late bills can be declined</td></tr>
+<tr><td>07</td><td>Outbox and pulled events</td><td>direct calls, broker</td><td>up to 0.2 s of delay</td></tr>
+<tr><td>08</td><td>Map is a read model in memory</td><td>Fleet answers, own database</td><td>replay after a start</td></tr>
+<tr><td>09</td><td>One gateway, locally verified tokens</td><td>seven doors, asking Accounts</td><td>tokens cannot be withdrawn</td></tr>
+<tr><td>10</td><td>Three outcomes, time limit, circuit breaker</td><td>plain calls, service mesh</td><td>state in every process</td></tr>
+<tr><td>11</td><td>Cards and money only in Payments</td><td>Trips calls the bank</td><td>two records to compare</td></tr>
+<tr><td>12</td><td>Common kit without business words</td><td>copied code, shared objects</td><td>seven releases for one fix</td></tr></tbody></table>
+<p><b>How they depend on each other.</b> Separate services lead to separate databases (03). Separate databases take away the common transaction. The saga (04) with its repeatable steps (05) is the price for that. Most of the other records limit the damage of a part that is down or slow.</p>
+
+<h1 class="ch">9. Pros and cons of the pattern in this project</h1>
+<h2>Pro: failures stay where they are</h2>
+{{faults}}
+<p>The service in the first column was stopped, then people tried everything. The end of a trip works in six of eight cases. Map keeps working without Fleet, with its last state. The two weak lines are Fleet and Trips, which cannot be replaced by anything, and they are the two that need a second instance first.</p>
+<div class="two"><div><h3>Further advantages</h3><ul><li><b>Card data in one process.</b> Only Payments has to be checked with special effort.</li><li><b>Independent change.</b> No service imports another one, none reads a foreign table. The largest has about 200 lines.</li><li><b>Independent scaling.</b> Two more instances of Map need no change anywhere.</li><li><b>People who look do not slow down people who reserve.</b> 2.4 ms instead of 6.0 ms.</li><li><b>Testability.</b> All services run in one process, and a fault can be placed at any call.</li></ul></div>
+<div><h3>Disadvantages</h3><ul><li><b>No transaction.</b> Four rules, with compensations, repetitions and marks, replace one COMMIT.</li><li><b>Distance costs time.</b> 9.5 ms instead of 0.8 ms per start.</li><li><b>Nine processes</b> to start, monitor, secure and update.</li><li><b>Copies.</b> Debts, last drivers and the map exist twice and differ for a moment.</li><li><b>Questions over several services</b> need a reporting service of their own.</li><li><b>Unknown outcomes</b> have to be considered everywhere.</li></ul></div></div>
+<h2>Con: what distance costs</h2>
+<figure>{{fig:chart_distance}}<figcaption>Time to start a trip, median of 200 starts. Experiment e4. The same code, with more and more distance between its parts.</figcaption></figure>
+<p>The second line is a modular monolith: the same services, called directly. About two fifths of the additional time are caused by the separate databases with their own commits, three fifths by processes and network. For a person in front of a car, all four are equally fast. For a calculation that does this a thousand times, they are not.</p>
+
+<h1 class="ch">10. Bottlenecks and solutions</h1>
+<div class="bn"><h3>10.1 A part that hangs</h3><dl><dt>Problem</dt><dd>A dead service refuses at once. A hanging one takes the time limit of 2 s for each attempt, and the recovery loop tries one trip after the other. Twelve waiting bills delayed the lock of an uninvolved trip by 35 s.</dd><dt>Solution</dt><dd>Circuit breaker: after three failures, calls fail at once for two seconds. A failed start is then answered in 5 ms instead of 2,040 ms.</dd><dt>Further</dt><dd>Several recovery workers, one for each target.</dd></dl>{{fig:chart_breaker}}</div>
+<div class="bn"><h3>10.2 Writers that starve</h3><dl><dt>Problem</dt><dd>SQLite permits one writer. Waiting writers sleep for a while and try again, and some are unlucky again and again. With 48 customers, the slowest 5 % of the starts took more than 1.2 s.</dd><dt>Solution</dt><dd>Within a service, writers queue at a lock. Three lines of code: 159 instead of 82 trips per second.</dd><dt>Further</dt><dd>A database server, or a division by city. The required 7 trips per second are far away.</dd></dl>{{fig:chart_queue}}</div>
+<div class="bn"><h3>10.3 New connections</h3><dl><dt>Problem</dt><dd>On the development computer, opening a connection took up to 25 ms. One start needs five of them: 51.6 ms.</dd><dt>Solution</dt><dd>Connections are kept, and checked before sending. If one breaks while in use, only harmless requests are repeated: 9.5 ms.</dd><dt>Discovery</dt><dd>The gateway once repeated everything, and a damage report could be recorded twice. The first correction opened a new connection for every change, which was safe and slow. Only the measurement showed it.</dd></dl></div>
+<div class="bn"><h3>10.4 The map</h3><dl><dt>Problem</dt><dd>The map is viewed about thirty times per trip. If Fleet answers, everybody who looks slows down everybody who reserves: 6.0 ms instead of 2.0 ms.</dd><dt>Solution</dt><dd>Map is a service of its own and keeps free cars in memory: 2.4 ms. More instances add capacity.</dd><dt>Surprise</dt><dd>One instance of Map (1,216 views per second) is hardly faster than Fleet with an index (1,082). Speed was the expected reason and turned out to be wrong. Independence is the real one.</dd></dl>{{fig:chart_reserve}}{{fig:chart_map}}</div>
+<div class="bn"><h3>10.5 One loop for all bills</h3><dl><dt>Problem</dt><dd>Bills are processed one after the other. At 155 trips per second, 960 bills had piled up and took 5.9 s.</dd><dt>Solution</dt><dd>Accepted. The required load is 7 per second, and the customer does not wait for the bill. Several workers are possible, because state changes are conditional.</dd></dl></div>
+<div class="bn"><h3>10.6 Events that grow forever</h3><dl><dt>Problem</dt><dd>A new instance of Map reads all events: 5.3 s for 100,000 of them. Until then its map is incomplete.</dd><dt>Solution</dt><dd>Planned: a snapshot with the last state of each car, and readiness reported only after the replay.</dd></dl></div>
+<div class="bn"><h3>10.7 Single points: Trips, Fleet, gateway</h3><dl><dt>Problem</dt><dd>Each of the three stops the start of every trip when it is down.</dd><dt>Solution</dt><dd>Restart, and nothing is lost: 45 kills while 12 customers were driving damaged none of 2,922 trips, and everything was at rest 0.2 s after the last one. Planned: two gateways, and a replicated database for Trips and Fleet.</dd></dl></div>
+
+<h1 class="ch">11. Risks</h1>
+<table><thead><tr><th>Risk</th><th>Probability</th><th>Damage</th><th>Answer</th></tr></thead><tbody>
+<tr><td>One team runs seven services and spends its time on operation</td><td class="r mid">medium</td><td class="r hi">high</td><td>Boundaries are clean, services can be joined into one process. The tests already do this.</td></tr>
+<tr><td>Fleet or Trips fails while people drive</td><td class="r lo">low</td><td class="r hi">high</td><td>Stored state, restart, later a second instance.</td></tr>
+<tr><td>An identity token is stolen</td><td class="r mid">medium</td><td class="r mid">medium</td><td>Planned: 15 minutes of validity with renewal.</td></tr>
+<tr><td>The key shared by the services is stolen</td><td class="r lo">low</td><td class="r hi">high</td><td>Planned: a certificate for each service.</td></tr>
+<tr><td>The bank carries out an operation twice in spite of the key</td><td class="r lo">low</td><td class="r hi">high</td><td>Planned: daily comparison of both records.</td></tr>
+<tr><td>A second trip starts while the first bill is open</td><td class="r lo">low</td><td class="r lo">low</td><td>Accepted. The hold of 50 EUR limits the loss.</td></tr></tbody></table>
+
+<h1 class="ch">12. How it is known to hold</h1>
+<ul><li><b>105 tests</b>, 20 of which check the decisions and the documents themselves: who may call whom, who may read which table, where cards may occur, whether each requirement has a test.</li>
+<li><b>Seven experiments</b> with real processes, repeatable with one command. All numbers in charts are read from their result file.</li>
+<li><b>93 planted faults.</b> Each is planted in a copy of the project, and the tests have to notice it. In the first run, three were missed.</li></ul>
+<p>The three were worth more than the other ninety. Two tests were too weak. The third pointed to a real mistake: if a cancellation overtook a hold at the bank, the release had already used its key when nothing was blocked yet. The second release then counted as a repetition and did nothing. The simulated bank now behaves as a real one should, and the question is recorded as an open point for the choice of a provider.</p>
+<div class="two"><div><h3>Built</h3><ul><li>seven services, gateway, two web pages</li><li>36 of 42 functional requirements</li><li>demonstration, tests, experiments</li></ul></div><div><h3>Specified only</h3><ul><li>running price, messages, refunds</li><li>automatic licence check, erasure of data</li><li>position and charge reported by the car</li></ul></div></div>
+<div class="note"><p><b>Not proven:</b> nothing was tested with a real payment provider, a real car, a network between computers, or customers. Traffic is not encrypted.</p></div>
+
+<h1 class="ch">13. Questions a reviewer may ask</h1>
+<h3>Would a monolith not be simpler?</h3><p>Yes. For one team it would be the better choice, and the decision matrix says so. The services can be joined into one process without changing them, which is how the tests run them.</p>
+<h3>Why does Trips know the order of all steps? Is this not a monolith in disguise?</h3><p>It knows the order and nothing else. Prices, areas, cards and permissions are decided by the others. A disguised monolith would be recognised by services that can only be released together, and by chains of waiting calls. A test excludes both.</p>
+<h3>Why are events not used for the trip as well?</h3><p>Because somebody stands in front of the car and needs an answer, and because a time limit for the whole start would belong to nobody.</p>
+<h3>What happens if the bank never answers?</h3><p>Before the drive: after 8 seconds the start is undone. After the drive: the charge is repeated with growing intervals up to 10 seconds, always with the same key, and operations see it.</p>
+<h3>Why is the trip ended although the payment is open?</h3><p>The alternative is a person who cannot leave. The drive has happened in both cases, and the hold limits the risk.</p>
+<h3>Is "exactly once" not impossible?</h3><p>Delivery exactly once is. Taking effect exactly once is possible, if the effect and the position reached are stored in one transaction, or if the step recognises its repetition.</p>
+<h3>Why SQLite?</h3><p>It needs no installation, and one file for each service makes the separation visible. A real operator would use a database server. Only one file of the kit would change.</p>
+
+<h1 class="ch brk">14. Conclusion</h1>
+<ol><li><b>Microservices move the difficulty, they do not remove it.</b> Failures become local, and consistency becomes work. The pattern is worth it where the first matters more than the second costs.</li>
+<li><b>Three outcomes instead of two.</b> Whoever separates "certainly not" from "unknown" has solved half of every saga.</li>
+<li><b>Single faults are not enough.</b> The mistake that matters appears only when two things go wrong.</li>
+<li><b>Reasons have to be measured too.</b> Neither the load nor the speed of the map justifies this architecture. Independence does.</li></ol>
+<h2>Running the project</h2>
+<pre><code>cd car-sharing
+python demo.py                          # app :8080, operations :8080/staff
+python -m unittest discover -s tests    # 105 tests, about 15 seconds
+python bench.py                         # seven experiments, about 8 minutes
+python tests/planted_faults.py          # 93 planted faults, about 5 minutes</code></pre>
+<h2>Sources</h2>
+<ul class="small"><li>Bundesverband CarSharing: Datenblatt CarSharing-Statistik 2026, as of January 2026 (read for this project).</li><li>Regulation (EU) 2016/679, Articles 5 and 25, for the separation of personal data by purpose.</li><li>The numbers of trips per car and views per trip are assumptions and marked as such in SRS.md.</li><li>All measurements: <code>bench.json</code> in the project folder.</li></ul>
+</body></html>
