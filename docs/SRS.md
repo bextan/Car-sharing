@@ -10,8 +10,7 @@
 | **Related document** | [ADR.md](ADR.md), the architecture decisions that answer these requirements |
 
 **Contents:** 1 Introduction · 2 Overall description · 3 Business rules · 4 Use cases · 5 Functional requirements ·
-6 State models · 7 Data · 8 Interfaces · 9 Quality requirements · 10 Load · 11 Risks and open points ·
-12 Traceability · 13 Verification and acceptance
+6 State models · 7 Data · 8 Interfaces · 9 Quality requirements · 10 Load · 11 Risks and open points
 
 ---
 
@@ -757,82 +756,3 @@ opposite is often claimed. One PostgreSQL server and one Redis instance carry th
 | **RSK-10** | Redis fails. Events, the map and the rate limit depend on it. | low | medium | Events wait in the outboxes and nothing is lost. Ending a trip does not need Redis (G2). Redis with persistence, and a replica *(planned)*. |
 | **RSK-11** | More parts to run: a developer without Docker cannot start the system. | medium | low | The in-process test level needs neither Docker nor a database server (ADR-16). |
 | **RSK-12** | Moving to the new infrastructure changes behaviour unnoticed. | medium | high | Services move one at a time. After each step, the same tests, planted faults and invariants run (ADR.md, order of implementation). |
-
-### 11.2 Open points
-
-| # | Question | Needed before | Responsible |
-|---|---|---|---|
-| 1 | Which payment provider, how long does it remember keys, and does it record a release without a hold? | operation | trips and money |
-| 2 | May the end of a trip be accepted if the car does not confirm the lock? | operation | fleet, legal |
-| 3 | How long may the end position of a trip be stored? | operation | data protection |
-| 4 | Does the 50 EUR hold discourage customers with debit cards? | pricing decision | product |
-| 5 | Are PostgreSQL and Redis operated by the team or bought as managed services? | operation | operations |
-
----
-
-## 12. Traceability
-
-The column *Checks* names test classes in `tests/test_services.py`. The test suite fails if an implemented requirement
-has no test (check F16).
-
-| Requirement | Use case | Rules | Goal | Decision | Checks |
-|---|---|---|---|---|---|
-| FR-01 | UC-06 | CON-02 | G4 | ADR-02, ADR-09 | Accounts |
-| FR-02 | UC-02, UC-04, UC-06 | BR-01 | G1 | ADR-04, ADR-07 | Accounts, End |
-| FR-03 | UC-01 | BR-04 | G3 | ADR-08 | Map |
-| FR-04 | UC-01 | BR-04 | G3 | ADR-07, ADR-08 | Map, Events |
-| FR-05, FR-06 | UC-01 | BR-02, BR-03, BR-04 | G1 | ADR-02, ADR-03 | Reservation |
-| FR-07 | UC-02 | BR-01, BR-05 | G1 | ADR-04 | Start |
-| FR-08 | UC-02 | CON-03 | G1, G3 | ADR-04, ADR-05, ADR-10 | Start |
-| FR-09 | UC-02 | BR-03 | G1 | ADR-05 | Start |
-| FR-10 | UC-02, UC-03 | CON-03 | G1 | ADR-04, ADR-05 | Saga, Start, Calls |
-| FR-11 | UC-03 | BR-06, BR-09 | G2 | ADR-06 | End |
-| FR-12 | UC-03, UC-07 | BR-07, BR-08 | G1 | ADR-02 | End, Pricing |
-| FR-13 | UC-03 | BR-10 | G1 | ADR-05, ADR-11 | End |
-| FR-14 | UC-04 | BR-01, BR-11 | G1, G2 | ADR-07, ADR-11 | End, Events |
-| FR-15 | UC-07 | BR-08, CON-04 | G5 | ADR-02 | Pricing |
-| FR-16, FR-17 | UC-05 | BR-04, BR-12 | G3 | ADR-07 | Damage |
-| FR-18 | | BR-04 | | ADR-02 | Operations |
-| FR-19 | UC-08 | | G1 | ADR-04, ADR-05 | Operations, Start |
-| FR-20 | all | CON-02 | G4 | ADR-09 | Access, Gateway |
-| FR-21 | UC-06 | | G3 | ADR-09 | Access, Gateway |
-| FR-22 | all | | G1, G3 | ADR-10 | Calls, Repetition, Gateway |
-| FR-23, FR-24, FR-25, FR-26, FR-27 | UC-03, UC-06 | CON-02 | | open | planned |
-| FR-28 | UC-06 | | G4 | ADR-09 | planned |
-| FR-29 | UC-08 | CON-02 | G6 | ADR-15 | planned |
-| QR-01, QR-02 | UC-02, UC-03 | CON-03, BR-10 | G1 | ADR-04, ADR-05 | Saga, `bench.py` e1, e2 |
-| QR-03 | UC-03 | | G2, G3 | ADR-01, ADR-06 | `bench.py` e3 |
-| QR-04, QR-05 | UC-02, UC-03 | | | ADR-01, ADR-10 | `bench.py` e4 |
-| QR-06, QR-07, QR-10, QR-16 | UC-01 | | G3 | ADR-07, ADR-08 | `bench.py` e5 |
-| QR-08 | UC-02, UC-03 | | | ADR-03 | `bench.py` e7 |
-| QR-09 | UC-02, UC-03 | | G3 | ADR-10 | `bench.py` e6 |
-| QR-11, QR-12, QR-13 | | CON-01, CON-02 | G4 | ADR-09, ADR-11, ADR-15 | F09, F12, Access, Gateway |
-| QR-14 | | | G5 | ADR-01, ADR-02, ADR-12 | F01, F02, F03, F13 |
-| QR-15 | | | G5 | ADR-12, ADR-16 | `tests/world.py` |
-| QR-17 | UC-08 | | G1, G6 | ADR-04, ADR-15 | Operations |
-| QR-18 | UC-08 | CON-02 | G6 | ADR-15 | planned |
-| QR-19 | | CON-05 | G5 | ADR-14 | planned |
-| QR-20 | UC-06 | | G4 | ADR-09 | planned |
-| QR-21 | UC-02, UC-03 | | G1 | ADR-07 | planned |
-
----
-
-## 13. Verification and acceptance
-
-| Method | What it proves | Command |
-|---|---|---|
-| **Behaviour tests** with simulated network | every implemented functional requirement | `pytest`, or `python -m unittest discover -s tests` |
-| **Fault injection** at each call and each state change | FR-10, QR-01 | contained in the tests, extended to pairs by `python bench.py e1` |
-| **Architecture checks** F01 to F19 | decisions, form and wording of the documents | contained in the tests |
-| **Planted faults** | that the tests notice mistakes | `python tests/planted_faults.py` |
-| **Integration tests** against real PostgreSQL and Redis *(planned)* | locks, streams and migrations behave as on the simulated level | `pytest -m integration`, containers started by Testcontainers |
-| **Measurements** with real processes | the numbers in section 9 | `python bench.py` |
-| **Demonstration** | the use cases, for people | `docker compose up`, or `python demo.py` without containers |
-
-**Acceptance.** The system is accepted if (1) all tests pass, (2) every planted fault is detected, (3) every value in
-section 9 fulfils its requirement, and (4) the demonstration completes with the last line
-`open sagas: 0 | money still blocked: 0`.
-
-**What this does not prove.** Nothing has been tested with a real payment provider, a real car, a real network between
-computers, or real customers. Encryption of the traffic and backups are not implemented. Monitoring is specified but not yet
-built.
