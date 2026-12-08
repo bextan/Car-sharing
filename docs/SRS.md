@@ -72,17 +72,6 @@ neighbouring systems and are simulated (section 8.4).
   **C** could: useful, postponable.
 - **Fit criterion.** The observation that decides whether a requirement is met.
 
-### 1.5 References
-
-| Ref. | Source |
-|---|---|
-| [1] | Bundesverband CarSharing, *Datenblatt CarSharing-Statistik 2026*, as of January 2026. <https://carsharing.de/sites/default/files/download/2026-03/Datenblatt%20Carsharing-Statistik%202026.pdf> |
-| [2] | Regulation (EU) 2016/679 (GDPR), in particular Articles 5 and 25 |
-| [3] | `bench.json` in this project: the measurements of the prototype quoted in sections 9 and 10 |
-| [4] | W3C Trace Context, the format in which a trace is passed between services (section 8.6) |
-
----
-
 ## 2. Overall description
 
 ### 2.1 The problem
