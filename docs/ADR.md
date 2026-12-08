@@ -83,34 +83,6 @@ flowchart TB
   PM --> GF[Grafana]
 ```
 
-*The three Redis boxes are one Redis instance with separate key prefixes. Everything runs in containers started by
-Docker Compose (ADR-14).*
-
-**How the records depend on each other**
-
-```mermaid
-flowchart LR
-  A1[01 style] --> A2[02 boundaries] --> A3[03 databases]
-  A3 --> A4[04 saga] --> A5[05 repeatable steps]
-  A3 --> A7[07 events] --> A8[08 map]
-  A4 --> A6[06 end of a trip]
-  A1 --> A9[09 gateway]
-  A1 --> A10[10 calls] --> A5
-  A2 --> A11[11 payments]
-  A1 --> A12[12 kit]
-  A13[13 Python, FastAPI] --> A12
-  A13 --> A10
-  A1 --> A14[14 containers] --> A15[15 observability]
-  A12 --> A16[16 tests]
-  A3 --> A16
-  A7 --> A16
-```
-
-Reading the first row from left to right: the choice of separate services leads to separate databases, separate
-databases take away the common transaction, and the saga with its repeatable steps is the price for that. Records 13 to
-16 choose the tools. They change how the decisions are built, not what is decided.
-
----
 
 ## ADR-01 Architecture style: microservices
 
