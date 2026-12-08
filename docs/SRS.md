@@ -106,7 +106,7 @@ difficulties, and they shape the whole specification:
 | Goal | The system succeeds if ... | Requirements |
 |---|---|---|
 | **G1 No half trips** | at rest, money, door and record always tell the same story | QR-01, QR-02, QR-21 |
-| **G2 Nobody is trapped in a trip** | ending works although other parts are down | QR-03, FR-19 |
+| **G2 Nobody is trapped in a trip** | ending works although other parts are down | QR-03, FR-11 |
 | **G3 One failure stays one failure** | the failure of one part leaves the others usable | QR-03, QR-09 |
 | **G4 Little sees the money** | exactly one part knows payment cards | QR-11, QR-20 |
 | **G5 Parts change separately** | a part can be replaced without touching the others | QR-14, QR-19 |
@@ -155,7 +155,7 @@ Assumptions are not facts. Each one names what would change if it turned out to 
 | **ASM-01** | The operator employs several teams (customers, fleet, trips and money, map) that release independently. | The main reason for separate services disappears. A single application with modules would then be cheaper (ADR-01). |
 | **ASM-02** | A car makes 5 trips per day, and the busiest hour holds 12 % of them. | The load in section 10 changes proportionally. The reserve is more than twenty-fold. |
 | **ASM-03** | A customer opens or moves the map 30 times per trip. | More instances of the map are started. |
-| **ASM-04** | The payment provider recognises a repeated key and does not carry out the same operation twice. | FR-21 could not be met by any design on this side. |
+| **ASM-04** | The payment provider recognises a repeated key and does not carry out the same operation twice. | FR-13 could not be met by any design on this side. |
 | **ASM-05** | A car remembers the last command and can be asked for its lock state. | Locking could not be repeated safely. |
 | **ASM-06** | One city fits into one database per service. | Trips and Fleet are divided by city, see ADR-03. |
 | **ASM-07** | Redis keeps an acknowledged stream entry after a restart (append-only file, written to disk every second). | Up to one second of events is sent again from the outboxes. The relays can do this, so nothing is lost (ADR-07). |
@@ -339,7 +339,7 @@ flowchart LR
 3. Staff check the licence and verify the account.
 
 *1a* The address is already registered: the system refuses. *2a* Wrong password: the answer does not reveal whether the
-address exists. *2b* The person signs out on all devices: every token issued before stops working (FR-43).
+address exists. *2b* The person signs out on all devices: every token issued before stops working (FR-28).
 
 ### **UC-07** Change the tariff
 
@@ -349,7 +349,7 @@ address exists. *2b* The person signs out on all devices: every token issued bef
 ### **UC-08** Resolve a trip that is stuck
 
 1. Staff open the list of unfinished trips. Each row shows the state, the number of attempts and the last reason.
-2. Staff open the trace of the trip and see which service it waits for (FR-44).
+2. Staff open the trace of the trip and see which service it waits for (FR-29).
 3. Staff repair the cause, for example by restarting a service.
 4. The trip continues by itself, and the row disappears. Nobody edits data by hand.
 
@@ -361,92 +361,72 @@ Verification of each requirement: section 12.
 
 ### 5.1 Accounts
 
-| ID | Requirement | Rationale | Fit criterion | Pr. |
-|---|---|---|---|---|
-| **FR-01** | The system shall register a person with a unique e-mail address and store the password only as a salted, slow hash. | a stolen database must not reveal passwords | second registration with the address in other case: refused; two equal passwords: different hashes | M |
-| **FR-02** | The system shall issue a signed identity token with an expiry after a correct sign-in. A wrong password and an unknown address shall produce the same answer. | identity without asking a service at every request | changed, foreign and expired tokens are not accepted | M |
-| **FR-03** | Only customers whose licence has been verified by staff shall be able to start a trip. | BR-01 | start before verification: cancelled with this reason; after it: active | M |
-| **FR-04** | A customer with a debt shall not be able to start a trip. | BR-01 | start with a debt: cancelled with this reason | M |
+| ID | Requirement | Fit criterion | Pr. |
+|---|---|---|---|
+| **FR-01** | The system shall register a person with a unique e-mail address, store the password only as a salted, slow hash, and issue a signed token with an expiry after a correct sign-in. A wrong password and an unknown address shall get the same answer. | duplicate address refused; equal passwords give different hashes; changed, foreign and expired tokens refused | M |
+| **FR-02** | Only a customer whose licence was verified by staff and who has no debt shall be able to start a trip. | start before verification or with a debt: cancelled with this reason | M |
 
 ### 5.2 Map
 
-| ID | Requirement | Rationale | Fit criterion | Pr. |
-|---|---|---|---|---|
-| **FR-05** | The system shall show the free cars near a position, nearest first, at most 30. | a useful first screen | order, limit, and correct results across grid borders and around zero | M |
-| **FR-06** | Cars that cannot be reserved (BR-04, reserved, in use, blocked) shall not be shown. | no disappointed customers | a car with 14 % is missing, with 15 % it is shown | M |
-| **FR-07** | The map shall follow every change of a car, shall keep its last state while the source is down, and shall be complete again after a restart. | a slightly old map is better than none | changed state and position are visible; nothing is lost during an interruption | M |
+| ID | Requirement | Fit criterion | Pr. |
+|---|---|---|---|
+| **FR-03** | The system shall show at most 30 free cars near a position, nearest first, and none that cannot be reserved (BR-04, reserved, in use, blocked). | order and limit correct across grid borders and around zero; 14 % hidden, 15 % shown | M |
+| **FR-04** | The map shall follow every change of a car, keep its last state while Fleet is down, and be complete again after a restart. | changes visible; nothing lost during an interruption | M |
 
 ### 5.3 Reservation
 
-| ID | Requirement | Rationale | Fit criterion | Pr. |
-|---|---|---|---|---|
-| **FR-08** | A customer shall be able to reserve an available car for 15 minutes. | BR-02, BR-04 | end of the reservation is 900 s ahead; unusable and unknown cars are refused | M |
-| **FR-09** | If several customers want one car at the same moment, exactly one shall get it. | one car, one key | 30 simultaneous requests: 1 success, 29 refusals | M |
-| **FR-10** | A customer shall have at most one reservation. | BR-03 | second reservation: refused, the other car stays free | M |
-| **FR-11** | A customer shall be able to release the own reservation, and only that one. | courtesy to others | release by somebody else: refused | S |
-| **FR-12** | A reservation shall end by itself after 15 minutes, and the car shall reappear on the map. | BR-02 | after 901 s another customer can reserve; an ended reservation cannot start a trip | M |
+| ID | Requirement | Fit criterion | Pr. |
+|---|---|---|---|
+| **FR-05** | A customer shall be able to reserve one available car for 15 minutes and release it. The reservation shall end by itself after 15 minutes. | end 900 s ahead; a second reservation and a release by somebody else refused; after 901 s the car is free again | M |
+| **FR-06** | If several customers want one car at the same moment, exactly one shall get it. | 30 simultaneous requests: 1 success, 29 refusals | M |
 
-### 5.4 Start of a trip
+### 5.4 Trip
 
-| ID | Requirement | Rationale | Fit criterion | Pr. |
-|---|---|---|---|---|
-| **FR-13** | A trip shall become active only if the customer may drive, a tariff is valid, the money is blocked and the car is unlocked. Otherwise it shall be cancelled with a reason that a customer understands. | BR-01, BR-05 | each missing condition leads to *cancelled* with its own reason | M |
-| **FR-14** | A cancelled start shall leave nothing behind: no hold, no unlocked car. This shall also hold if a delayed request arrives after the cancellation. | CON-03 | a late hold or a late unlock is refused | M |
-| **FR-15** | A repeated request to start the same car shall return the running trip. A customer shall have at most one running trip. | BR-03, double taps | six simultaneous requests: one trip, six equal answers | M |
-| **FR-16** | A short interruption shall be bridged by repetition. A start that takes longer than 8 seconds shall be cancelled. | nobody waits longer in front of a closed car | both cases end in *active* or *cancelled*, never in between | M |
-| **FR-17** | After a fault or a crash at any point, the system shall bring the trip into a final or active state by itself, so that money, car and record agree. | G1 | fault injection at every remote call and every state change (QR-01) | M |
+| ID | Requirement | Fit criterion | Pr. |
+|---|---|---|---|
+| **FR-07** | A trip shall become active only if the customer may drive, a tariff is valid, the money is blocked and the car is unlocked. Otherwise it shall be cancelled with a reason that a customer understands. | each missing condition leads to *cancelled* with its own reason | M |
+| **FR-08** | A start that is cancelled, or takes longer than 8 seconds, shall leave nothing behind: no hold, no unlocked car, also if a delayed request arrives later. | a late hold or a late unlock is refused; never stuck between *active* and *cancelled* | M |
+| **FR-09** | A repeated request to start shall return the running trip. A customer shall have at most one running trip. | six simultaneous requests: one trip, six equal answers | M |
+| **FR-10** | After a fault or a crash at any point, the system shall bring the trip into a final or active state by itself. | fault injection at every remote call and every state change (QR-01) | M |
+| **FR-11** | The driver, and nobody else, shall be able to end the trip inside the service area, with only Trips and Fleet running. The time shall stop at the request. | each of the four borders refuses; with all other services down the trip ends; the late bill counts the early time | M |
 
-### 5.5 End of a trip and payment
+### 5.5 Price and payment
 
-| ID | Requirement | Rationale | Fit criterion | Pr. |
-|---|---|---|---|---|
-| **FR-18** | The driver, and nobody else, shall be able to end the trip inside the service area. Ending twice shall change nothing. | BR-06 | each of the four borders refuses; after a refusal the trip is active again | M |
-| **FR-19** | Ending a trip shall need no other service than Trips and Fleet. The time shall stop at the request of the customer. | G2, BR-09 | with all other services down, the trip ends and the car is free; the late bill counts the early time | M |
-| **FR-20** | The price shall be calculated with the tariff that was valid at the start. | BR-08 | a tariff change during the trip has no influence | M |
-| **FR-21** | A trip shall be charged exactly once if it is completed, and never if it is cancelled. | BR-10 | lost answers and a crash between provider and own record: one charge | M |
-| **FR-22** | A declined charge shall make the trip unpaid, return the blocked amount and create exactly one debt. | BR-11 | state *unpaid*, no open hold, debt counted once although the event may be read twice | M |
-| **FR-23** | The customer shall be able to see and pay a debt, also with another card. Afterwards the account shall be open. | UC-04 | one charge, second payment refused, next start possible | M |
+| ID | Requirement | Fit criterion | Pr. |
+|---|---|---|---|
+| **FR-12** | The price shall follow BR-07, with the tariff that was valid at the start of the trip. | boundary values at 1, 203, 204, 1,440, 1,441 and 2,880 minutes; a tariff change during the trip has no influence | M |
+| **FR-13** | A completed trip shall be charged exactly once, a cancelled trip never. | lost answers and a crash between provider and own record: one charge | M |
+| **FR-14** | A declined charge shall make the trip unpaid, return the blocked amount and create exactly one debt, which the customer can pay, also with another card. | debt counted once; one charge for the debt; a second payment refused; account open afterwards | M |
+| **FR-15** | Staff shall be able to add tariffs with a beginning of validity, in whole, non-negative cents. | a future tariff is not used before its time; 1.5, −1 and text are refused | M |
 
-### 5.6 Pricing
+### 5.6 Damage
 
-| ID | Requirement | Rationale | Fit criterion | Pr. |
-|---|---|---|---|---|
-| **FR-24** | Staff shall be able to add tariffs with a beginning of validity. Amounts shall be whole, non-negative cents. | CON-04, UC-07 | a future tariff is not used before its time; 1.5, −1 and text are refused | M |
-| **FR-25** | The price shall follow BR-07, counting started minutes and at least one. | published tariff | boundary values at 1, 203, 204, 1,440, 1,441 and 2,880 minutes | M |
+| ID | Requirement | Fit criterion | Pr. |
+|---|---|---|---|
+| **FR-16** | Any signed-in person shall be able to report damage. Each report shall record the customer who drove last. Minor damage leaves the car in service. | report listed; after two trips the second driver is recorded; car state unchanged | S |
+| **FR-17** | Serious damage shall take the car out of service, at once or after a running trip, until the last serious report is closed. | three initial states lead to *blocked*; with two reports, the car is free only after both are closed | M |
 
-### 5.7 Damage
+### 5.7 Operations and access
 
-| ID | Requirement | Rationale | Fit criterion | Pr. |
-|---|---|---|---|---|
-| **FR-26** | Any signed-in person shall be able to report minor damage. The car shall stay in service. | scratches do not stop the business | car state unchanged, report listed | S |
-| **FR-27** | Serious damage shall take the car out of service: at once if it is free or reserved, after the trip if it is in use. | BR-12 | three initial states lead to *blocked* at the specified moment | M |
-| **FR-28** | The car shall return to service when the last serious report has been closed, not earlier. | several people report the same or different damage | two reports: blocked after the first closing, available after the second | M |
-| **FR-29** | Each report shall record the customer who drove last. | liability | after two trips, the second driver is recorded | S |
+| ID | Requirement | Fit criterion | Pr. |
+|---|---|---|---|
+| **FR-18** | Staff shall be able to add cars, list them and mark a car as unreachable. | invalid charge, position or plate refused | M |
+| **FR-19** | Staff shall see every unfinished trip with state, attempts and reason. Intervals between attempts shall grow up to 10 seconds. | intervals 0.25, 0.5, 1, 2, 4, 8, 10, 10 s; an unexpected refusal stays visible | M |
+| **FR-20** | Only the gateway shall be reachable from outside. An identity shall come only from a valid token, and functions for staff or customers shall require that role. | internal address: 404; forged token: no identity; wrong role: 401 or 403; service without key: 403 | M |
+| **FR-21** | Requests without a valid identity shall be limited per address. | the request above the limit: 429; recovery after the waiting time | S |
+| **FR-22** | If a part is not available, the answer shall say so, others shall not wait for it longer than necessary, and the gateway shall never send a change twice on its own. | 503 with a message; after three failures calls fail at once for 2 s; broken connection: reading repeated, changing not | M |
 
-### 5.8 Operations and access
+### 5.8 Specified, but not implemented
 
-| ID | Requirement | Rationale | Fit criterion | Pr. |
-|---|---|---|---|---|
-| **FR-30** | Staff shall be able to add cars, list them and mark a car as unreachable. | daily work | invalid charge, position or plate: refused | M |
-| **FR-31** | Staff shall see every unfinished trip with state, attempts and reason. Intervals between attempts shall grow up to 10 seconds. | UC-08 | intervals 0.25, 0.5, 1, 2, 4, 8, 10, 10 s; an unexpected refusal stays visible | M |
-| **FR-32** | From outside, only the gateway shall be usable. Addresses for services shall not exist outside. An identity shall come only from a valid token. | a forged header must not be an identity | internal address: 404; forged token: no identity; service without key: 403 | M |
-| **FR-33** | Functions for staff shall require the staff role, functions for customers a signed-in customer. | separation of duties | every such address with the wrong role: 401 or 403 | M |
-| **FR-34** | Requests without a valid identity shall be limited per address. Signed-in customers shall not be limited. | guessing of passwords, misuse | the request above the limit: 429; recovery after the waiting time | S |
-| **FR-35** | If a part of the system is not available, the answer shall say so, and other parts shall not wait for it longer than necessary. | G3 | 503 with a message; after three failures calls fail at once for two seconds; another instance is tried | M |
-| **FR-36** | A request that changes something shall never be sent twice by the gateway on its own initiative. | two reports, two reservations | a connection that breaks in use: reading is repeated, changing is not | M |
-
-### 5.9 Specified, but not implemented
-
-| ID | Requirement | Rationale | Fit criterion | Pr. |
-|---|---|---|---|---|
-| **FR-37** | *(planned)* The app shall show the price of the running trip. | transparency | displayed price equals the later bill to the minute | S |
-| **FR-38** | *(planned)* A customer shall receive a message when a bill was late, declined or corrected. | nobody likes surprises | message within one minute | S |
-| **FR-39** | *(planned)* Staff shall be able to refund a trip partly or completely. | complaints | refund recorded with person and reason, at most the charged amount | M |
-| **FR-40** | *(planned)* The licence shall be checked by a photo of the document and a video. | verification by staff does not scale | decision within five minutes | S |
-| **FR-41** | *(planned)* A customer shall be able to obtain and erase personal data, as far as no legal retention applies. | [2] | export and erasure over all services within 30 days | M |
-| **FR-42** | *(planned)* Cars shall report position and charge level by themselves. | trust in the map | a change is visible within ten seconds | M |
-| **FR-43** | *(planned)* A customer shall be able to sign out on all devices. Every token issued before shall stop working. | a lost phone, RSK-09 | a token issued before the sign-out is refused within one minute (QR-20) | S |
-| **FR-44** | *(planned)* Staff shall be able to open, for any trip, the trace of all calls and events that belong to it. | UC-08, G6 | search by trip number shows every service that took part, with times | S |
+| ID | Requirement | Fit criterion | Pr. |
+|---|---|---|---|
+| **FR-23** | *(planned)* The app shall show the price of the running trip, and the customer shall be told when a bill was late, declined or corrected. | price equals the bill to the minute; message within one minute | S |
+| **FR-24** | *(planned)* Staff shall be able to refund a trip partly or completely. | recorded with person and reason, at most the charged amount | M |
+| **FR-25** | *(planned)* The licence shall be checked by a photo of the document and a video. | decision within five minutes | S |
+| **FR-26** | *(planned)* A customer shall be able to obtain and erase personal data, as far as no legal retention applies. | export and erasure over all services within 30 days | M |
+| **FR-27** | *(planned)* Cars shall report position and charge level by themselves. | a change is visible within ten seconds | M |
+| **FR-28** | *(planned)* A customer shall be able to sign out on all devices. | tokens issued before are refused within one minute (QR-20) | S |
+| **FR-29** | *(planned)* Staff shall be able to open the trace of a trip. | every service that took part is shown, with times | S |
 
 ---
 
@@ -511,7 +491,7 @@ stateDiagram-v2
   FAILED --> PAID_LATER: debt paid
 ```
 
-RELEASED without a preceding HELD is intended. It is the mark that makes a delayed hold harmless (FR-14).
+RELEASED without a preceding HELD is intended. It is the mark that makes a delayed hold harmless (FR-08).
 
 ### 6.4 Delivery of an event
 
@@ -527,7 +507,7 @@ stateDiagram-v2
 
 An event can be published twice (relay crashed after adding, before marking) and delivered twice (consumer crashed
 after storing, before acknowledging). Neither has a second effect, because a reader stores the effect together with
-the last number it has processed and skips every event up to that number (FR-07, FR-22).
+the last number it has processed and skips every event up to that number (FR-04, FR-14).
 
 ---
 
@@ -558,7 +538,7 @@ the last number it has processed and skips every event up to that number (FR-07,
 1. Every object has exactly one owner. Only the owner reads and writes it directly.
 2. Copies exist only where the table says so, and each copy names its source: Map copies from Fleet, Ride copies from
    Trips, the number of debts copies from Payments.
-3. A copy may be late, but it shall become correct without manual work (FR-07, FR-22).
+3. A copy may be late, but it shall become correct without manual work (FR-04, FR-14).
 4. The name and the e-mail address exist only in Accounts. All other services know a meaningless identifier (CON-02).
    This also holds for events, traces, metrics and log lines (QR-13).
 5. The start position of a trip is not stored, because no requirement needs it (CON-02).
@@ -626,28 +606,28 @@ it cannot differ from it. It is reachable only inside the internal network.
 | Method and address | Who | Purpose | Requirement |
 |---|---|---|---|
 | `POST /accounts` | everybody | register | FR-01 |
-| `POST /accounts/login` | everybody | obtain a token | FR-02 |
-| `POST /accounts/logout-everywhere` | customer | withdraw all tokens *(planned)* | FR-43 |
-| `GET /accounts/me` | customer | own data and number of debts | FR-04 |
-| `POST /accounts/{id}/verify` | staff | verify a licence | FR-03 |
-| `GET /map?lat&lon` | everybody | free cars nearby | FR-05 |
-| `POST /cars/{id}/reserve` | customer | reserve | FR-08 |
-| `POST /cars/{id}/release` | customer | release | FR-11 |
-| `POST /cars`, `GET /cars`, `POST /cars/{id}/offline` | staff | manage cars | FR-30 |
-| `POST /trips` | customer | start, or obtain the running trip | FR-13, FR-15 |
-| `POST /trips/{id}/end` | customer | end | FR-18 |
-| `GET /trips`, `GET /trips/{id}` | customer | own trips | FR-18 |
-| `GET /unfinished-trips` | staff | what the system still works on | FR-31 |
-| `POST /tariffs` | staff | add a tariff | FR-24 |
-| `GET /tariffs/current` | everybody | valid tariff | FR-24 |
+| `POST /accounts/login` | everybody | obtain a token | FR-01 |
+| `POST /accounts/logout-everywhere` | customer | withdraw all tokens *(planned)* | FR-28 |
+| `GET /accounts/me` | customer | own data and number of debts | FR-02 |
+| `POST /accounts/{id}/verify` | staff | verify a licence | FR-02 |
+| `GET /map?lat&lon` | everybody | free cars nearby | FR-03 |
+| `POST /cars/{id}/reserve` | customer | reserve | FR-05 |
+| `POST /cars/{id}/release` | customer | release | FR-05 |
+| `POST /cars`, `GET /cars`, `POST /cars/{id}/offline` | staff | manage cars | FR-18 |
+| `POST /trips` | customer | start, or obtain the running trip | FR-07, FR-09 |
+| `POST /trips/{id}/end` | customer | end | FR-11 |
+| `GET /trips`, `GET /trips/{id}` | customer | own trips | FR-11 |
+| `GET /unfinished-trips` | staff | what the system still works on | FR-19 |
+| `POST /tariffs` | staff | add a tariff | FR-15 |
+| `GET /tariffs/current` | everybody | valid tariff | FR-15 |
 | `POST /cards` | customer | store a token | CON-01 |
-| `GET /debts`, `POST /debts/{trip}/pay` | customer | see and pay debts | FR-23 |
-| `POST /damage-reports` | customer | report | FR-26 |
-| `GET /damage-reports`, `POST /damage-reports/{id}/close` | staff | work on reports | FR-28 |
+| `GET /debts`, `POST /debts/{trip}/pay` | customer | see and pay debts | FR-14 |
+| `POST /damage-reports` | customer | report | FR-16 |
+| `GET /damage-reports`, `POST /damage-reports/{id}/close` | staff | work on reports | FR-17 |
 
 ### 8.3 Internal interface
 
-Not reachable from outside (FR-32). Every step may be repeated any number of times with the same effect.
+Not reachable from outside (FR-20). Every step may be repeated any number of times with the same effect.
 
 | Provider | Address | Caller | Meaning | Undone by |
 |---|---|---|---|---|
@@ -666,7 +646,7 @@ Not reachable from outside (FR-32). Every step may be repeated any number of tim
 |---|---|---|---|---|
 | CarChanged | Fleet | `fleet.events` | Map | position and state on the map |
 | TripStarted, TripEnded | Trips | `trips.events` | Damage | last driver |
-| TripPaid, TripUnpaid | Trips | `trips.events` | none yet (FR-38) | |
+| TripPaid, TripUnpaid | Trips | `trips.events` | none yet (FR-23) | |
 | CaptureFailed, DebtPaid | Payments | `payments.events` | Accounts | number of debts plus or minus one |
 | SeriousDamage, DamageRepaired | Damage | `damage.events` | Fleet | car out of service or back |
 
@@ -718,12 +698,12 @@ top. Every value shall be measured again in the environment of section 2.7 (ADR.
 | **QR-09** | Fault isolation | Payments accepts connections and never answers, and 12 bills are waiting. The trip of an uninvolved customer has to be continued. | within 5 s | 1.3 s (35.5 s without circuit breaker) |
 | **QR-10** | Independence | Many people look at the map at full load. Others reserve cars. | reservation at most 1.5 times slower | 2.4 ms instead of 2.0 ms (6.0 ms if Fleet answered the map itself) |
 | **QR-11** | Security | Payment cards are known to one service only. | no other service contains or stores a token | automatic check F12 |
-| **QR-12** | Security | Somebody outside calls an internal address, or sends identity headers directly. | 404 or no identity | automatic checks F09, FR-32 |
+| **QR-12** | Security | Somebody outside calls an internal address, or sends identity headers directly. | 404 or no identity | automatic checks F09, FR-20 |
 | **QR-13** | Privacy | Name and e-mail address leave Accounts. | never, also not in events, traces, metrics or log lines | no event and no internal answer contains them |
 | **QR-14** | Modifiability | A service is rewritten by another team. | no other service is touched, the service has fewer than 250 lines | automatic checks F01, F02, F03 |
 | **QR-15** | Testability | All services run in one process, and a fault can be placed at any call. | complete suite below 60 s | 15 s |
 | **QR-16** | Recoverability | The read model of the map starts empty and 100,000 events have to be applied. | complete within 30 s | 5.3 s |
-| **QR-17** | Operability | A trip is stuck. | state, attempts and reason visible without reading log files | FR-31 |
+| **QR-17** | Operability | A trip is stuck. | state, attempts and reason visible without reading log files | FR-19 |
 | **QR-18** | Observability | A trip is slow or stuck. Operations want to know which service it waits for. | the trace of the trip is found by its number within one minute and shows every call and event | not yet measured |
 | **QR-19** | Deployability | A developer starts the whole system on a new computer with Docker. | one command, ready within 2 minutes after the images are built, no manual step | not yet measured |
 | **QR-20** | Security | A customer signs out on all devices, and a stolen token is used afterwards. | refused within one minute | not yet measured |
@@ -773,7 +753,7 @@ opposite is often claimed. One PostgreSQL server and one Redis instance carry th
 | **RSK-06** | Events pile up, and rebuilding the map takes longer over time. | medium | low | Outbox rows are deleted after 30 days, streams keep 7 days, and the map does not replay at every start (ADR-07, ADR-08). |
 | **RSK-07** | A customer starts a second trip while the first one is still being billed, and has no money. | low | low | Accepted: BR-05 limits the loss, and the debt closes the account afterwards. |
 | **RSK-08** | The shared key between gateway and services is stolen. | low | high | Services have no published ports (ADR-14). Certificates per service *(planned, ADR-09)*. |
-| **RSK-09** | An identity token is stolen. It is valid until it expires. | medium | medium | Tokens are valid 15 minutes and can be withdrawn (FR-43, ADR-09). |
+| **RSK-09** | An identity token is stolen. It is valid until it expires. | medium | medium | Tokens are valid 15 minutes and can be withdrawn (FR-28, ADR-09). |
 | **RSK-10** | Redis fails. Events, the map and the rate limit depend on it. | low | medium | Events wait in the outboxes and nothing is lost. Ending a trip does not need Redis (G2). Redis with persistence, and a replica *(planned)*. |
 | **RSK-11** | More parts to run: a developer without Docker cannot start the system. | medium | low | The in-process test level needs neither Docker nor a database server (ADR-16). |
 | **RSK-12** | Moving to the new infrastructure changes behaviour unnoticed. | medium | high | Services move one at a time. After each step, the same tests, planted faults and invariants run (ADR.md, order of implementation). |
@@ -797,35 +777,29 @@ has no test (check F16).
 
 | Requirement | Use case | Rules | Goal | Decision | Checks |
 |---|---|---|---|---|---|
-| FR-01, FR-02 | UC-06 | CON-02 | G4 | ADR-02, ADR-09 | Accounts |
-| FR-03 | UC-02, UC-06 | BR-01 | G1 | ADR-04 | Accounts |
-| FR-04 | UC-02, UC-04 | BR-01 | G1 | ADR-07 | End |
-| FR-05, FR-06 | UC-01 | BR-04 | G3 | ADR-08 | Map |
-| FR-07 | UC-01 | BR-04 | G3 | ADR-07, ADR-08 | Map, Events |
-| FR-08, FR-09, FR-10, FR-11, FR-12 | UC-01 | BR-02, BR-03, BR-04 | G1 | ADR-02, ADR-03 | Reservation |
-| FR-13 | UC-02 | BR-01, BR-05 | G1 | ADR-04 | Start |
-| FR-14 | UC-02 | CON-03 | G1 | ADR-05 | Start |
-| FR-15 | UC-02 | BR-03 | G1 | ADR-05 | Start |
-| FR-16 | UC-02 | CON-03 | G1, G3 | ADR-04, ADR-10 | Start |
-| FR-17 | UC-02, UC-03 | CON-03 | G1 | ADR-04, ADR-05 | Saga, Start, Calls |
-| FR-18 | UC-03 | BR-06 | G2 | ADR-06 | End |
-| FR-19 | UC-03 | BR-09 | G2 | ADR-06 | End |
-| FR-20 | UC-03, UC-07 | BR-08 | G1 | ADR-02 | End |
-| FR-21 | UC-03 | BR-10 | G1 | ADR-05, ADR-11 | End |
-| FR-22 | UC-04 | BR-11 | G1 | ADR-07, ADR-11 | End, Events |
-| FR-23 | UC-04 | BR-01, BR-11 | G2 | ADR-07, ADR-11 | End |
-| FR-24, FR-25 | UC-07 | BR-07, BR-08, CON-04 | G5 | ADR-02, ADR-13 | Pricing |
-| FR-26, FR-29 | UC-05 | | G3 | ADR-07 | Damage |
-| FR-27, FR-28 | UC-05 | BR-04, BR-12 | G3 | ADR-07 | Damage |
-| FR-30 | | BR-04 | | ADR-02 | Operations |
-| FR-31 | UC-08 | | G1 | ADR-04, ADR-05 | Operations, Start |
-| FR-32, FR-33 | all | CON-02 | G4 | ADR-09 | Access, Gateway |
-| FR-34 | UC-06 | | G3 | ADR-09 | Access, Gateway |
-| FR-35 | all | | G3 | ADR-10 | Calls, Gateway |
-| FR-36 | all | | G1 | ADR-10 | Repetition, Gateway |
-| FR-37, FR-38, FR-39, FR-40, FR-41, FR-42 | UC-03, UC-06 | CON-02 | | open | planned |
-| FR-43 | UC-06 | | G4 | ADR-09 | planned |
-| FR-44 | UC-08 | CON-02 | G6 | ADR-15 | planned |
+| FR-01 | UC-06 | CON-02 | G4 | ADR-02, ADR-09 | Accounts |
+| FR-02 | UC-02, UC-04, UC-06 | BR-01 | G1 | ADR-04, ADR-07 | Accounts, End |
+| FR-03 | UC-01 | BR-04 | G3 | ADR-08 | Map |
+| FR-04 | UC-01 | BR-04 | G3 | ADR-07, ADR-08 | Map, Events |
+| FR-05, FR-06 | UC-01 | BR-02, BR-03, BR-04 | G1 | ADR-02, ADR-03 | Reservation |
+| FR-07 | UC-02 | BR-01, BR-05 | G1 | ADR-04 | Start |
+| FR-08 | UC-02 | CON-03 | G1, G3 | ADR-04, ADR-05, ADR-10 | Start |
+| FR-09 | UC-02 | BR-03 | G1 | ADR-05 | Start |
+| FR-10 | UC-02, UC-03 | CON-03 | G1 | ADR-04, ADR-05 | Saga, Start, Calls |
+| FR-11 | UC-03 | BR-06, BR-09 | G2 | ADR-06 | End |
+| FR-12 | UC-03, UC-07 | BR-07, BR-08 | G1 | ADR-02 | End, Pricing |
+| FR-13 | UC-03 | BR-10 | G1 | ADR-05, ADR-11 | End |
+| FR-14 | UC-04 | BR-01, BR-11 | G1, G2 | ADR-07, ADR-11 | End, Events |
+| FR-15 | UC-07 | BR-08, CON-04 | G5 | ADR-02 | Pricing |
+| FR-16, FR-17 | UC-05 | BR-04, BR-12 | G3 | ADR-07 | Damage |
+| FR-18 | | BR-04 | | ADR-02 | Operations |
+| FR-19 | UC-08 | | G1 | ADR-04, ADR-05 | Operations, Start |
+| FR-20 | all | CON-02 | G4 | ADR-09 | Access, Gateway |
+| FR-21 | UC-06 | | G3 | ADR-09 | Access, Gateway |
+| FR-22 | all | | G1, G3 | ADR-10 | Calls, Repetition, Gateway |
+| FR-23, FR-24, FR-25, FR-26, FR-27 | UC-03, UC-06 | CON-02 | | open | planned |
+| FR-28 | UC-06 | | G4 | ADR-09 | planned |
+| FR-29 | UC-08 | CON-02 | G6 | ADR-15 | planned |
 | QR-01, QR-02 | UC-02, UC-03 | CON-03, BR-10 | G1 | ADR-04, ADR-05 | Saga, `bench.py` e1, e2 |
 | QR-03 | UC-03 | | G2, G3 | ADR-01, ADR-06 | `bench.py` e3 |
 | QR-04, QR-05 | UC-02, UC-03 | | | ADR-01, ADR-10 | `bench.py` e4 |
@@ -848,7 +822,7 @@ has no test (check F16).
 | Method | What it proves | Command |
 |---|---|---|
 | **Behaviour tests** with simulated network | every implemented functional requirement | `pytest`, or `python -m unittest discover -s tests` |
-| **Fault injection** at each call and each state change | FR-17, QR-01 | contained in the tests, extended to pairs by `python bench.py e1` |
+| **Fault injection** at each call and each state change | FR-10, QR-01 | contained in the tests, extended to pairs by `python bench.py e1` |
 | **Architecture checks** F01 to F19 | decisions, form and wording of the documents | contained in the tests |
 | **Planted faults** | that the tests notice mistakes | `python tests/planted_faults.py` |
 | **Integration tests** against real PostgreSQL and Redis *(planned)* | locks, streams and migrations behave as on the simulated level | `pytest -m integration`, containers started by Testcontainers |

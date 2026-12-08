@@ -6,7 +6,7 @@
 | **Course** | Advanced Software Architecture |
 | **Author** | Bexultan Yerzhanov |
 | **Version** | 1.0, 8 December 2026 |
-| **Related document** | [SRS.md](SRS.md), the requirements. Identifiers such as FR-19 or QR-03 refer to it. |
+| **Related document** | [SRS.md](SRS.md), the requirements. Identifiers such as FR-11 or QR-03 refer to it. |
 
 ## About these records
 
@@ -30,15 +30,15 @@ implementation*).
 | Record | Decision | Main driver | Status |
 |---|---|---|---|
 | [ADR-01](#adr-01-architecture-style-microservices) | Architecture style: microservices | QR-03, ASM-01 | accepted |
-| [ADR-02](#adr-02-service-boundaries-follow-the-rules-that-must-hold-at-once) | Service boundaries follow the rules that must hold at once | FR-09, QR-14 | accepted |
+| [ADR-02](#adr-02-service-boundaries-follow-the-rules-that-must-hold-at-once) | Service boundaries follow the rules that must hold at once | FR-06, QR-14 | accepted |
 | [ADR-03](#adr-03-one-postgresql-database-and-one-role-per-service) | One PostgreSQL database and one role per service | QR-14, QR-11 | accepted |
 | [ADR-04](#adr-04-a-trip-is-an-orchestrated-saga) | A trip is an orchestrated saga | QR-01, QR-17 | accepted |
 | [ADR-05](#adr-05-stored-state-repeatable-steps-and-cancellation-marks) | Stored state, repeatable steps and cancellation marks | QR-01, QR-02 | accepted |
-| [ADR-06](#adr-06-ending-a-trip-waits-only-for-the-lock) | Ending a trip waits only for the lock | G2, FR-19 | accepted |
-| [ADR-07](#adr-07-events-through-an-outbox-relayed-to-redis-streams) | Events through an outbox, relayed to Redis Streams | FR-07, FR-22 | accepted |
+| [ADR-06](#adr-06-ending-a-trip-waits-only-for-the-lock) | Ending a trip waits only for the lock | G2, FR-11 | accepted |
+| [ADR-07](#adr-07-events-through-an-outbox-relayed-to-redis-streams) | Events through an outbox, relayed to Redis Streams | FR-04, FR-14 | accepted |
 | [ADR-08](#adr-08-the-map-is-a-read-model-in-redis) | The map is a read model in Redis | QR-10, QR-07 | accepted |
 | [ADR-09](#adr-09-one-gateway-tokens-signed-by-accounts-an-internal-network) | One gateway, tokens signed by Accounts, an internal network | QR-12, QR-20 | accepted |
-| [ADR-10](#adr-10-three-outcomes-time-limit-and-circuit-breaker-on-httpx) | Three outcomes, time limit and circuit breaker on httpx | QR-09, FR-36 | accepted |
+| [ADR-10](#adr-10-three-outcomes-time-limit-and-circuit-breaker-on-httpx) | Three outcomes, time limit and circuit breaker on httpx | QR-09, FR-22 | accepted |
 | [ADR-11](#adr-11-card-data-and-money-only-in-payments) | Card data and money only in Payments | QR-11, CON-01 | accepted |
 | [ADR-12](#adr-12-a-versioned-common-kit-and-names-from-the-container-network) | A versioned common kit and names from the container network | QR-14, QR-15 | accepted |
 | [ADR-13](#adr-13-python-and-fastapi-for-every-service) | Python and FastAPI for every service | QR-14, QR-15 | accepted |
@@ -190,7 +190,7 @@ A rule across services can only be enforced eventually. The boundaries therefore
 critical question is where the reservation belongs: it is about a car, about a customer, and it precedes a trip.
 
 **Decision drivers**
-- FR-09 and FR-10: one car for one customer, one reservation per customer, immediately and under concurrency.
+- FR-05 and FR-06: one car for one customer, one reservation per customer, immediately and under concurrency.
 - BR-04: charge and damage are checked when reserving.
 - QR-14: a change of one business rule touches one service.
 - QR-11: card data apart from everything else.
@@ -334,8 +334,8 @@ common transaction does not exist (CON-03, ADR-03). Each step can be refused, an
 **Decision drivers**
 - QR-01: no half trips.
 - QR-17: staff see where a trip stands and why.
-- FR-13: the customer waits in front of the car and needs an answer within a second.
-- FR-16: a start that takes too long is undone.
+- FR-07: the customer waits in front of the car and needs an answer within a second.
+- FR-08: a start that takes too long is undone.
 
 **Options considered**
 
@@ -423,8 +423,8 @@ caller crashes after it. For the caller, the first three look the same: silence.
 **Decision drivers**
 - QR-01: no violated invariant, whatever fails.
 - QR-02: continuation after a restart without any person.
-- FR-14: nothing remains of a cancelled start.
-- FR-21: exactly one charge.
+- FR-08: nothing remains of a cancelled start.
+- FR-13: exactly one charge.
 - RSK-05: after a long outage, waiting bills are worked off quickly.
 
 **Options considered**
@@ -494,7 +494,7 @@ outage of Pricing or Payments keeps people in a trip that they want to end, whil
 **Decision drivers**
 - G2: nobody is trapped in a trip.
 - BR-09: delays of the system are not paid by customers.
-- FR-22, BR-05: the operator bears the risk that the late charge is declined.
+- FR-14, BR-05: the operator bears the risk that the late charge is declined.
 
 **Options considered**
 
@@ -566,7 +566,7 @@ the prototype. It works, but the delay is bound to the interval (185 ms, e5), fi
 second also at night, and events are never deleted (RSK-06).
 
 **Decision drivers**
-- FR-07, FR-22: no event lost, none effective twice.
+- FR-04, FR-14: no event lost, none effective twice.
 - QR-06: at most one second late; less is better for the map.
 - QR-21: a restart of the broker, a relay or a reader loses nothing and repeats nothing.
 - QR-03: the publisher does not depend on the readers, and a stopped broker stops no trip.
@@ -702,7 +702,7 @@ same map, and no own grid code is needed, because Redis provides the search. Opt
 map needs one query, and a second database for rebuildable data is not worth it.
 
 Staleness does not harm correctness. Whoever selects a car that has just been taken receives a refusal from Fleet, which
-alone decides (FR-09).
+alone decides (FR-06).
 
 **Consequences**
 - *Positive:* looking at the map hardly affects reserving. The map works while Fleet is down, with its last state.
@@ -734,9 +734,9 @@ from the gateway could create tokens. A token that is valid for hours and cannot
 
 **Decision drivers**
 - QR-12: internal addresses do not exist outside.
-- QR-20, FR-43: a token can be withdrawn.
+- QR-20, FR-28: a token can be withdrawn.
 - QR-03: an outage of Accounts must not lock out customers who are signed in.
-- FR-34: misuse is stopped before it reaches a service, also with several gateway instances.
+- FR-21: misuse is stopped before it reaches a service, also with several gateway instances.
 - QR-04: no additional call to a service per request.
 
 **Options considered**
@@ -760,7 +760,7 @@ from the gateway could create tokens. A token that is valid for hours and cannot
 - **Door.** The gateway has a list of permitted beginnings of addresses and answers everything else
   with 404, also `/internal`. Identity headers from outside are dropped. Services accept identity headers only together
   with the key of the gateway.
-- **Rate limit** per address in Redis, so that all gateway instances count together (FR-34).
+- **Rate limit** per address in Redis, so that all gateway instances count together (FR-21).
 - **If Redis is down:** tokens of customers are accepted on their signature alone, for at most their 15 minutes.
   Tokens of staff are refused. Rate limits fall back to a count in each gateway process.
 
@@ -824,8 +824,8 @@ costs time. A client library handles connections, but it does not know which out
 
 **Decision drivers**
 - QR-09: a hanging service must not delay uninvolved trips.
-- FR-17: the saga must know whether a step certainly did not happen.
-- FR-36: requests that change something are never sent twice by accident.
+- FR-10: the saga must know whether a step certainly did not happen.
+- FR-22: requests that change something are never sent twice by accident.
 - QR-04: response time.
 
 **Options considered**
@@ -834,7 +834,7 @@ costs time. A client library handles connections, but it does not know which out
 |---|---|---|
 | A httpx with a time limit, every error is an exception | simple, connection pool built in | a refusal and silence look the same, so the saga cannot decide between undoing and repeating; a hanging service costs the time limit again and again |
 | B httpx, plus the three outcomes and a circuit breaker in the common kit | the library handles connections, the kit keeps the meaning for the business | a breaker with state in each process |
-| C General libraries for repetition and breaking (tenacity, pybreaker) used directly in the services | ready-made, widely used | they repeat any failed call, also a change (against FR-36), and count refusals as failures |
+| C General libraries for repetition and breaking (tenacity, pybreaker) used directly in the services | ready-made, widely used | they repeat any failed call, also a change (against FR-22), and count refusals as failures |
 | D A separate network process next to each service (service mesh) | no code in the services, uniform for all languages | doubles the number of processes; cannot know which outcome is definite for the business |
 
 **Decision.** Option B, in the module `rpc` of the common kit:
@@ -844,7 +844,7 @@ costs time. A client library handles connections, but it does not know which out
 - **Outcomes.** An *answer* (2xx, done), *Refused* (4xx, certainly not done, with a reason), *Unavailable* (no answer,
   5xx or broken connection: unknown). Only Refused permits the saga to undo at once. Unavailable means: repeat.
 - **Time limit** of 2 seconds for each call, 0.5 seconds of it for connecting.
-- **Repetition** by the kit only for reading requests. A change is never repeated by the kit (FR-36); the saga repeats
+- **Repetition** by the kit only for reading requests. A change is never repeated by the kit (FR-22); the saga repeats
   it with its own key (ADR-05).
 - **Circuit breaker** per target: after three failures in a row, calls fail at once for 2 seconds, then one probing call
   is let through. Refusals do not count.
@@ -873,7 +873,7 @@ damage report could be recorded twice. It then opened a new connection for every
 computer cost up to 25 ms each.
 
 General libraries (C) know HTTP, but not which outcome is definite for the business. A retry decorator around a hold
-would repeat it without knowing whether the first one arrived, which is exactly the mistake FR-36 forbids. The breaker
+would repeat it without knowing whether the first one arrived, which is exactly the mistake FR-22 forbids. The breaker
 itself is about 40 lines and stays in the kit. httpx is used for what it does well: connections, pools and time limits.
 
 **Consequences**
@@ -905,7 +905,7 @@ twice is the most visible mistake the system can make.
 
 **Decision drivers**
 - CON-01, QR-11: no card numbers, tokens in one service only.
-- FR-21: exactly one charge.
+- FR-13: exactly one charge.
 - BR-05, BR-11: money is blocked before the trip, and a declined charge becomes a debt.
 
 **Options considered**
@@ -1013,7 +1013,7 @@ network cost nothing, and they become the names of the platform unchanged if the
 
 **Context.** Every service needs a server, routing, validation of input and a description of its interface. With the
 standard library alone, all of this is written by hand, for example the check that an amount of 1.5 is refused
-(FR-24). The prototype of the system was built this way, with about 1,250 lines and 104 tests, and the chosen language
+(FR-15). The prototype of the system was built this way, with about 1,250 lines and 104 tests, and the chosen language
 should keep both.
 
 **Decision drivers**
@@ -1160,11 +1160,11 @@ gateway, and checks that no container except the gateway publishes a port.
 **Status:** accepted. **Date:** 8 December 2026.
 
 **Context.** A trip passes through up to five services, Redis and the database. When it is slow or stuck, the list of
-unfinished trips (FR-31) shows where the saga stands, but not why: which call waited, which breaker was open, which
+unfinished trips (FR-19) shows where the saga stands, but not why: which call waited, which breaker was open, which
 reader was behind. The relays and consumers of ADR-07 add places where something can wait unseen.
 
 **Decision drivers**
-- QR-18, FR-44: the path of a trip through all services can be followed.
+- QR-18, FR-29: the path of a trip through all services can be followed.
 - QR-17: what is stuck is seen without reading log files.
 - QR-13, CON-02: no personal data in traces, metrics or log lines.
 - CON-05: open source.
@@ -1250,7 +1250,7 @@ ADR-05 and ADR-07 rest.
   SQLAlchemy and an in-memory replacement for streams. Fault injection at every call, the planted faults, and the
   architecture checks F01 to F19.
 - **Level 2, before every merge and every night.** PostgreSQL and Redis started by Testcontainers. Behaviour that depends
-  on them: conditional updates under concurrency (FR-09), several recovery workers (ADR-05), the scenario of QR-21,
+  on them: conditional updates under concurrency (FR-06), several recovery workers (ADR-05), the scenario of QR-21,
   roles that cannot reach other databases (ADR-03). Experiments e1 and e2 against the real system every night.
 
 **Rationale.** Level 1 is where most faults are found, because it can place every fault at every call in seconds. Level 2
@@ -1315,5 +1315,5 @@ ways can be compared on the same events.
 | Kafka instead of Redis Streams | the event load is small (ADR-07) | more than about 1,000 events per second |
 | Real payment provider | depends on open point 1 of the SRS | before operation |
 | Replica and failover of PostgreSQL and Redis | not needed for development | before operation |
-| Deletion of personal data across services | retention periods are not yet agreed (SRS section 7.1, FR-41) | before operation |
+| Deletion of personal data across services | retention periods are not yet agreed (SRS section 7.1, FR-26) | before operation |
 | Dividing by city | one city fits into one database (ASM-06) | third city |
