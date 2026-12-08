@@ -109,7 +109,7 @@ FAULTS = [
     ("call without time limit", K + "rpc.py", "http.client.HTTPConnection(\"127.0.0.1\", port, timeout=timeout)", "http.client.HTTPConnection(\"127.0.0.1\", port)"),
     ("business word in the kit", K + "events.py", "BATCH = 500", "BATCH = 500   # enough for one trip"),
     # documents
-    ("requirement without test", "docs/SRS.md", "| **FR-23** | *(planned)* ", "| **FR-23** | "),
+    ("requirement without test", "docs/SRS.md", "| **FR-37** | *(planned)* ", "| **FR-37** | "),
     ("reference to a missing requirement", "docs/ADR.md", "QR-03: the failure", "QR-99: the failure"),
     ("first person in a document", "docs/ADR.md", "Three rules apply", "We apply three rules, they apply"),
     ("decision without rationale", "docs/ADR.md", "**Rationale.**", "Rationale."),

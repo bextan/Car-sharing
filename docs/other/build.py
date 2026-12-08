@@ -1,8 +1,7 @@
-"""Builds the PDFs with headless Chrome:  python docs/other/build.py [decisions]"""
+"""Builds the two PDFs with headless Chrome:  python docs/other/build.py"""
 import base64
 import re
 import subprocess
-import sys
 import tempfile
 from html import escape
 from pathlib import Path
@@ -88,12 +87,7 @@ def report() -> None:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["decisions"]:
-        figures.WIDTH = 700
-        to_pdf(expand("decisions.html"), ROOT / "presentations" / "Architecture_Decisions.pdf")
-        print("built presentations/Architecture_Decisions.pdf")
-    else:
-        report()
-        figures.WIDTH = 700
-        to_pdf(expand("slides.html"), ROOT / "Presentation.pdf")
-        print("built Project_Explained.pdf and Presentation.pdf")
+    report()
+    figures.WIDTH = 700
+    to_pdf(expand("slides.html"), ROOT / "Presentation.pdf")
+    print("built Project_Explained.pdf and Presentation.pdf")
