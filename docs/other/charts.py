@@ -4,7 +4,7 @@ from pathlib import Path
 
 from figures import Svg, hbars
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 BENCH = json.loads((ROOT / "bench.json").read_text())
 K, M, L, FOG, B, BL, Y, R, RL, G = ("#16202b", "#5b6875", "#d5dbe2", "#f2f4f6", "#1b4d8f", "#dfe8f3", "#f2c230", "#b23a24",
                                     "#f7e1db", "#dcebdc")

@@ -1,4 +1,4 @@
-"""Builds the two PDFs with headless Chrome:  python docs/build.py"""
+"""Builds the two PDFs with headless Chrome:  python docs/other/build.py"""
 import base64
 import re
 import subprocess
@@ -9,8 +9,8 @@ from pathlib import Path
 import charts
 import figures
 
-ROOT = Path(__file__).resolve().parents[1]
-DOCS = ROOT / "docs"
+ROOT = Path(__file__).resolve().parents[2]
+DOCS = ROOT / "docs" / "other"
 CHROME = next(p for p in (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
                           r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
                           "/usr/bin/google-chrome", "/usr/bin/chromium") if Path(p).exists())
@@ -34,7 +34,7 @@ CRITERIA = [("Failure isolation", 5, 1, 3, 4, 5), ("Correctness of money and car
 def matrix() -> str:
     """The decision matrix of ADR-01. The sums are calculated, and compared with the record."""
     sums = [sum(c[1] * c[i] for c in CRITERIA) for i in (2, 3, 4, 5)]
-    record = (ROOT / "ADR.md").read_text("utf-8")
+    record = (ROOT / "docs" / "ADR.md").read_text("utf-8")
     for c in CRITERIA:
         assert re.search(rf"\| {c[0]}.*?\| {c[1]} \| {c[2]} \| {c[3]} \| {c[4]} \| {c[5]} \|", record), c
     assert "| " + " | ".join(f"**{s}**" for s in sums) + " |" in record

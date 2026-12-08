@@ -38,7 +38,7 @@ td.r{text-align:center;font-weight:600;white-space:nowrap}.lo{background:var(--g
 <tr><td>Why this pattern?</td><td>A person must be able to end a trip while other parts are down. Card data must stay in one place. Several teams release separately.</td></tr>
 <tr><td>What is its price?</td><td>No common transaction. A start takes 9.5 ms instead of 0.8 ms, and correctness needs a mechanism of its own: the saga.</td></tr>
 <tr><td>What did measuring show?</td><td>Each safety rule is necessary: without any one of them, trips end inconsistent. Two expected reasons, high load and a faster map, turned out to be wrong.</td></tr>
-<tr><td>What is built?</td><td>About 1,250 lines of Python, 36 of 42 functional requirements, 105 tests, seven experiments. Nothing to install.</td></tr></tbody></table>
+<tr><td>What is built?</td><td>About 1,250 lines of Python, 36 of 42 functional requirements, 104 tests, seven experiments. Nothing to install.</td></tr></tbody></table>
 <div class="kp"><div><b>0 of 1,870</b>fault scenarios left money, car and record in contradiction</div><div><b>0 of 2,922</b>trips damaged by 45 kills of running services</div><div><b>6 of 8</b>outages leave the end of a trip working</div><div><b>93 of 93</b>planted faults detected by the tests</div></div>
 <p class="small">All numbers were measured on one computer (Windows 11, 8 threads, Python 3.14), on which all services and the load generators ran together. The bank and the car are simulated without delay. The numbers show proportions; a real installation has to repeat them.</p>
 
@@ -156,7 +156,7 @@ td.r{text-align:center;font-weight:600;white-space:nowrap}.lo{background:var(--g
 <tr><td>A second trip starts while the first bill is open</td><td class="r lo">low</td><td class="r lo">low</td><td>Accepted. The hold of 50 EUR limits the loss.</td></tr></tbody></table>
 
 <h1 class="ch">12. How it is known to hold</h1>
-<ul><li><b>105 tests</b>, 20 of which check the decisions and the documents themselves: who may call whom, who may read which table, where cards may occur, whether each requirement has a test.</li>
+<ul><li><b>104 tests</b>, 19 of which check the decisions and the documents themselves: who may call whom, who may read which table, where cards may occur, whether each requirement has a test.</li>
 <li><b>Seven experiments</b> with real processes, repeatable with one command. All numbers in charts are read from their result file.</li>
 <li><b>93 planted faults.</b> Each is planted in a copy of the project, and the tests have to notice it. In the first run, three were missed.</li></ul>
 <p>The three were worth more than the other ninety. Two tests were too weak. The third pointed to a real mistake: if a cancellation overtook a hold at the bank, the release had already used its key when nothing was blocked yet. The second release then counted as a repetition and did nothing. The simulated bank now behaves as a real one should, and the question is recorded as an open point for the choice of a provider.</p>
@@ -180,7 +180,7 @@ td.r{text-align:center;font-weight:600;white-space:nowrap}.lo{background:var(--g
 <h2>Running the project</h2>
 <pre><code>cd car-sharing
 python demo.py                          # app :8080, operations :8080/staff
-python -m unittest discover -s tests    # 105 tests, about 15 seconds
+python -m unittest discover -s tests    # 104 tests, about 15 seconds
 python bench.py                         # seven experiments, about 8 minutes
 python tests/planted_faults.py          # 93 planted faults, about 5 minutes</code></pre>
 <h2>Sources</h2>

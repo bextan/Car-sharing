@@ -1,7 +1,6 @@
 """Fitness functions: the decisions in ADR.md and the form of the documents, checked automatically."""
 import ast
 import re
-import sys
 import unittest
 from pathlib import Path
 
@@ -19,7 +18,7 @@ def prose(document: str):
     return enumerate(source.splitlines(), 1)
 
 
-DOCUMENTS = ["SRS.md", "ADR.md", "README.md", "docs/report.html", "docs/slides.html"]
+DOCUMENTS = ["docs/SRS.md", "docs/ADR.md", "README.md", "docs/other/report.html", "docs/other/slides.html"]
 
 
 def text(path: Path) -> str:
@@ -112,33 +111,29 @@ class Structure(unittest.TestCase):
         for path in (CODE / "kit").glob("*.py"):
             self.assertNotRegex(text(path).lower(), r"\b(car|trip|tariff|price|payment|fleet|damage)s?\b", path.name)
 
-    def test_f14_standard_library_only(self):                              # ADR-12
-        for path in PYTHON:
-            names = {i.split(".")[0] for i in imports(path)} - {"kerb"}
-            self.assertLessEqual(names, set(sys.stdlib_module_names), path.name)
 
 
 class Documents(unittest.TestCase):
-    def test_f15_every_adr_is_complete(self):
+    def test_f14_every_adr_is_complete(self):
         parts = ("Status", "Date", "Decision drivers", "Context", "Options considered", "Decision", "Rationale",
                  "Consequences", "Verification", "Related")
-        records = re.split(r"^## ADR-", text(ROOT / "ADR.md"), flags=re.M)[1:]
+        records = re.split(r"^## ADR-", text(ROOT / "docs" / "ADR.md"), flags=re.M)[1:]
         self.assertEqual([r[:2] for r in records], [f"{n:02}" for n in range(1, len(records) + 1)])
         for record in records:
             for part in parts:
                 self.assertIn(f"**{part}", record, record[:40])
             self.assertGreaterEqual(len(re.findall(r"^\| [A-D]\b", record, re.M)), 2, record[:40])
 
-    def test_f16_verification_names_existing_checks(self):
+    def test_f15_verification_names_existing_checks(self):
         tests = text(Path(__file__)) + text(ROOT / "tests" / "test_services.py")
-        for document in ("ADR.md", "SRS.md"):
+        for document in ("docs/ADR.md", "docs/SRS.md"):
             for name in re.findall(r"\bF(\d\d)\b", text(ROOT / document)):
                 self.assertIn(f"test_f{name}_", tests, document)
             for name in re.findall(r"`(test_\w+)`", text(ROOT / document)):
                 self.assertTrue(f"def {name}(" in tests or (ROOT / "tests" / f"{name}.py").exists(), name)
 
-    def test_f17_every_built_requirement_has_a_test(self):
-        srs = text(ROOT / "SRS.md")
+    def test_f16_every_built_requirement_has_a_test(self):
+        srs = text(ROOT / "docs" / "SRS.md")
         declared = re.findall(r"^\| \*\*(FR-\d+)\*\* \|", srs, re.M)
         planned = set(re.findall(r"^\| \*\*(FR-\d+)\*\* \| \*\(planned\)\*", srs, re.M))
         tested = set(re.findall(r"# (FR-\d+)", text(ROOT / "tests" / "test_services.py")))
@@ -148,21 +143,21 @@ class Documents(unittest.TestCase):
         for number in declared:
             self.assertIn(number, matrix)
 
-    def test_f18_references_between_documents_exist(self):
-        srs, adr = text(ROOT / "SRS.md"), text(ROOT / "ADR.md")
+    def test_f17_references_between_documents_exist(self):
+        srs, adr = text(ROOT / "docs" / "SRS.md"), text(ROOT / "docs" / "ADR.md")
         requirements = set(re.findall(r"\*\*((?:FR|QR|BR|UC|CON|ASM|RSK)-\d+)\*\*", srs))
         records = set(re.findall(r"^## (ADR-\d\d)", adr, re.M))
         for document in (srs, adr):
             self.assertLessEqual(set(re.findall(r"\b(?:FR|QR|BR|UC|CON|ASM|RSK)-\d\d\b", document)), requirements)
             self.assertLessEqual(set(re.findall(r"\bADR-\d\d\b", document)), records)
 
-    def test_f19_third_person_only(self):
+    def test_f18_third_person_only(self):
         for document in DOCUMENTS:
             for number, line in prose(document):
                 self.assertNotRegex(line, r"(?i)\b(we|our|ours|my|mine|you|your|yours|let's|ourselves)\b", f"{document}:{number}")
                 self.assertNotRegex(line, r"\b(us|Us|I|me|I'm|I've)\b", f"{document}:{number}")
 
-    def test_f20_documents_stand_on_their_own(self):
+    def test_f19_documents_stand_on_their_own(self):
         for document in DOCUMENTS:
             for number, line in prose(document):
                 self.assertNotRegex(line, r"(?i)richards|\bford\b|textbook|\bbooks?\b|o'reilly|\bchapter", f"{document}:{number}")

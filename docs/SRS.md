@@ -5,7 +5,7 @@
 | **System** | Kerb, a free-floating car-sharing system for one city |
 | **Course** | Advanced Software Architecture |
 | **Author** | Bexultan Yerzhanov |
-| **Version** | 1.0, 1 December 2026 |
+| **Version** | 1.0, 8 December 2026 |
 | **Status** | Baseline. Requirements marked *(planned)* are specified but not implemented. |
 | **Related document** | [ADR.md](ADR.md), the architecture decisions that answer these requirements |
 
@@ -20,8 +20,9 @@
 ### 1.1 Purpose
 
 This document specifies what Kerb must do and how well it must do it. It is written for the developers who build the
-system, the testers who check it, the operators who run it, and the reviewers of the course. It does not prescribe a
-structure: the structure and the reasons for it are recorded in [ADR.md](ADR.md).
+system, the testers who check it, the operators who run it, and the reviewers of the course. The structure, the
+technologies and the reasons for them are recorded in [ADR.md](ADR.md). Section 2.7 only names the operating
+environment that results from them, because operators and testers need to know it.
 
 ### 1.2 Scope
 
@@ -29,7 +30,8 @@ Kerb lets a registered customer find a free car on a map, reserve it, unlock it,
 parking space inside the service area. The price is calculated by the minute and charged to a card. Staff add cars and
 tariffs, verify driving licences, handle damage reports and watch trips that could not be completed at once.
 
-**Included:** registration, identification, map, reservation, trip, price, payment, debt, damage, operations.
+**Included:** registration, identification, map, reservation, trip, price, payment, debt, damage, operations,
+monitoring.
 
 **Excluded:** the hardware in the car, the driving itself, insurance cases, accounting, marketing, routing and
 navigation, charging and cleaning tours, and the payment provider. Two of these, the car and the payment provider, are
@@ -53,11 +55,19 @@ neighbouring systems and are simulated (section 8.4).
 | **Compensation** | The step that undoes another step of a saga. |
 | **Unknown outcome** | A request without an answer. It may have been carried out or not. |
 | **At rest** | No trip is in an intermediate state and all events have been processed. |
+| **Outbox** | A table in the database of a service. An event is written into it in the same transaction as the change it reports. |
+| **Relay** | The part of a service that copies new rows of its outbox into the event stream of that service. |
+| **Stream** | An ordered, append-only list of events in Redis, one for each publishing service. |
+| **Consumer group** | The readers of one service on one stream. Redis remembers which events the group has received and acknowledged. |
+| **Read model** | A copy of data that is shaped for reading and can be rebuilt from events at any time. |
+| **Container** | A running image with one service or one piece of infrastructure, started by Docker. |
+| **Trace** | The record of one request across all services that took part in it, with the time spent in each. |
 
 ### 1.4 Conventions
 
 - **Identifiers.** FR = functional requirement, QR = quality requirement, BR = business rule, UC = use case,
-  CON = constraint, ASM = assumption, RSK = risk. Identifiers are permanent and are never reused.
+  CON = constraint, ASM = assumption, RSK = risk. Identifiers are permanent and are never reused, also when an entry is
+  withdrawn.
 - **Wording.** *Shall* marks a binding requirement. Every requirement states one thing that can be checked.
 - **Priority.** **M** must: without it, the system cannot be operated. **S** should: needed soon after the start.
   **C** could: useful, postponable.
@@ -69,7 +79,8 @@ neighbouring systems and are simulated (section 8.4).
 |---|---|
 | [1] | Bundesverband CarSharing, *Datenblatt CarSharing-Statistik 2026*, as of January 2026. <https://carsharing.de/sites/default/files/download/2026-03/Datenblatt%20Carsharing-Statistik%202026.pdf> |
 | [2] | Regulation (EU) 2016/679 (GDPR), in particular Articles 5 and 25 |
-| [3] | `bench.json` in this project: the measurements quoted in sections 9 and 10 |
+| [3] | `bench.json` in this project: the measurements of the prototype quoted in sections 9 and 10 |
+| [4] | W3C Trace Context, the format in which a trace is passed between services (section 8.6) |
 
 ---
 
@@ -94,11 +105,12 @@ difficulties, and they shape the whole specification:
 
 | Goal | The system succeeds if ... | Requirements |
 |---|---|---|
-| **G1 No half trips** | at rest, money, door and record always tell the same story | QR-01, QR-02 |
+| **G1 No half trips** | at rest, money, door and record always tell the same story | QR-01, QR-02, QR-21 |
 | **G2 Nobody is trapped in a trip** | ending works although other parts are down | QR-03, FR-19 |
 | **G3 One failure stays one failure** | the failure of one part leaves the others usable | QR-03, QR-09 |
-| **G4 Little sees the money** | exactly one part knows payment cards | QR-11 |
-| **G5 Parts change separately** | a part can be replaced without touching the others | QR-14 |
+| **G4 Little sees the money** | exactly one part knows payment cards | QR-11, QR-20 |
+| **G5 Parts change separately** | a part can be replaced without touching the others | QR-14, QR-19 |
+| **G6 Problems are seen before customers report them** | operations can see where a trip waits and why | QR-17, QR-18 |
 
 ### 2.3 System context
 
@@ -107,6 +119,7 @@ flowchart LR
   C([Customer]) -->|find, reserve, drive, pay| K[Kerb]
   P([Passer-by with account]) -->|report damage| K
   S([Staff]) -->|cars, tariffs, licences, damage, open trips| K
+  O([Operations]) -->|dashboards, traces, alerts| K
   K -->|hold, charge, void| B[(Payment provider)]
   K -->|lock, unlock| V[(Car)]
   V -->|position, charge level| K
@@ -121,6 +134,7 @@ flowchart LR
 | **Reporter of damage** | rarely | a form that takes ten seconds | none |
 | **Operations** | all day, at a desk | to see what is stuck and why | medium |
 | **Pricing manager** | monthly | a new tariff that does not touch running trips | low |
+| **Developer** | daily | to start the whole system with one command and test a change in seconds | high |
 
 ### 2.5 Constraints
 
@@ -129,8 +143,8 @@ flowchart LR
 | **CON-01** | Card numbers shall never reach the system. The payment provider replaces them with a token in the app. | rules of the card industry |
 | **CON-02** | Personal data shall be limited to what a purpose requires, and kept apart by purpose. | [2] Articles 5 and 25 |
 | **CON-03** | There is no common transaction with the payment provider or with a car. | nature of the neighbours |
-| **CON-04** | The implementation shall run on one computer without installed infrastructure, with the Python standard library only. | course project |
-| **CON-05** | All amounts of money shall be whole cents. | accounting |
+| **CON-04** | All amounts of money shall be whole cents. | accounting |
+| **CON-05** | Every component shall be available under an open-source licence and shall run in containers, all of them together on one computer for development. | course project: no licence costs, same setup for every developer |
 
 ### 2.6 Assumptions
 
@@ -144,6 +158,42 @@ Assumptions are not facts. Each one names what would change if it turned out to 
 | **ASM-04** | The payment provider recognises a repeated key and does not carry out the same operation twice. | FR-21 could not be met by any design on this side. |
 | **ASM-05** | A car remembers the last command and can be asked for its lock state. | Locking could not be repeated safely. |
 | **ASM-06** | One city fits into one database per service. | Trips and Fleet are divided by city, see ADR-03. |
+| **ASM-07** | Redis keeps an acknowledged stream entry after a restart (append-only file, written to disk every second). | Up to one second of events is sent again from the outboxes. The relays can do this, so nothing is lost (ADR-07). |
+| **ASM-08** | Docker is available on every computer that runs the whole system. | The in-process test level still works without it (ADR-16). |
+
+### 2.7 Operating environment
+
+The technologies below are the result of the decisions in [ADR.md](ADR.md). They are listed here so that operators and
+testers know what has to run. The reasons are in the records named in the last column.
+
+| Part | Technology | Version | Decided in |
+|---|---|---|---|
+| Language and runtime | Python | 3.12 or newer | ADR-13 |
+| Web framework of every service | FastAPI with Pydantic, served by Uvicorn | current | ADR-13 |
+| Calls between services | httpx, with the outcomes and the circuit breaker of the common kit | current | ADR-10 |
+| Databases | PostgreSQL, one database and one login role per service | 16 | ADR-03 |
+| Database access and schema changes | SQLAlchemy 2 Core, psycopg 3, Alembic | current | ADR-03 |
+| Events | Redis Streams, fed from a transactional outbox | Redis 7 | ADR-07 |
+| Read model of the map | Redis geospatial index | Redis 7 | ADR-08 |
+| Identity tokens | JSON Web Tokens signed by Accounts with Ed25519, verified with PyJWT | current | ADR-09 |
+| Containers | Docker images, started together with Docker Compose | current | ADR-14 |
+| Monitoring | OpenTelemetry, Jaeger, Prometheus, Grafana | current | ADR-15 |
+| Tests | pytest, Testcontainers | current | ADR-16 |
+| User interface | a current version of Chrome, Firefox, Safari or Edge | | |
+
+```mermaid
+flowchart LR
+  U([Customers and staff]) -->|HTTPS| GW[Gateway]
+  subgraph Host[One host with Docker Compose]
+    GW --> SV[Seven services]
+    SV --> PG[(PostgreSQL)]
+    SV <--> RD[(Redis)]
+    SV --> OT[OpenTelemetry Collector]
+    OT --> MON[Jaeger, Prometheus, Grafana]
+  end
+  SV --> BK[(Payment provider)]
+  SV --> CR[(Cars)]
+```
 
 ---
 
@@ -167,6 +217,15 @@ Assumptions are not facts. Each one names what would change if it turned out to 
 ---
 
 ## 4. Use cases
+
+```mermaid
+flowchart LR
+  C([Customer]) --- U1(UC-01 Find and reserve) & U2(UC-02 Start a trip) & U3(UC-03 End a trip) & U4(UC-04 Settle a debt) & U6(UC-06 Register)
+  P([Any signed-in person]) --- U5(UC-05 Report damage)
+  S([Staff]) --- U6 & U7(UC-07 Change the tariff) & U8(UC-08 Resolve a stuck trip)
+  U2 -.->|needs| U1
+  U3 -.->|may lead to| U4
+```
 
 ### **UC-01** Find and reserve a car
 
@@ -280,7 +339,7 @@ Assumptions are not facts. Each one names what would change if it turned out to 
 3. Staff check the licence and verify the account.
 
 *1a* The address is already registered: the system refuses. *2a* Wrong password: the answer does not reveal whether the
-address exists.
+address exists. *2b* The person signs out on all devices: every token issued before stops working (FR-43).
 
 ### **UC-07** Change the tariff
 
@@ -290,8 +349,9 @@ address exists.
 ### **UC-08** Resolve a trip that is stuck
 
 1. Staff open the list of unfinished trips. Each row shows the state, the number of attempts and the last reason.
-2. Staff repair the cause, for example by restarting a service.
-3. The trip continues by itself, and the row disappears. Nobody edits data by hand.
+2. Staff open the trace of the trip and see which service it waits for (FR-44).
+3. Staff repair the cause, for example by restarting a service.
+4. The trip continues by itself, and the row disappears. Nobody edits data by hand.
 
 ---
 
@@ -351,7 +411,7 @@ Verification of each requirement: section 12.
 
 | ID | Requirement | Rationale | Fit criterion | Pr. |
 |---|---|---|---|---|
-| **FR-24** | Staff shall be able to add tariffs with a beginning of validity. Amounts shall be whole, non-negative cents. | CON-05, UC-07 | a future tariff is not used before its time; 1.5, −1 and text are refused | M |
+| **FR-24** | Staff shall be able to add tariffs with a beginning of validity. Amounts shall be whole, non-negative cents. | CON-04, UC-07 | a future tariff is not used before its time; 1.5, −1 and text are refused | M |
 | **FR-25** | The price shall follow BR-07, counting started minutes and at least one. | published tariff | boundary values at 1, 203, 204, 1,440, 1,441 and 2,880 minutes | M |
 
 ### 5.7 Damage
@@ -385,6 +445,8 @@ Verification of each requirement: section 12.
 | **FR-40** | *(planned)* The licence shall be checked by a photo of the document and a video. | verification by staff does not scale | decision within five minutes | S |
 | **FR-41** | *(planned)* A customer shall be able to obtain and erase personal data, as far as no legal retention applies. | [2] | export and erasure over all services within 30 days | M |
 | **FR-42** | *(planned)* Cars shall report position and charge level by themselves. | trust in the map | a change is visible within ten seconds | M |
+| **FR-43** | *(planned)* A customer shall be able to sign out on all devices. Every token issued before shall stop working. | a lost phone, RSK-09 | a token issued before the sign-out is refused within one minute (QR-20) | S |
+| **FR-44** | *(planned)* Staff shall be able to open, for any trip, the trace of all calls and events that belong to it. | UC-08, G6 | search by trip number shows every service that took part, with times | S |
 
 ---
 
@@ -451,6 +513,22 @@ stateDiagram-v2
 
 RELEASED without a preceding HELD is intended. It is the mark that makes a delayed hold harmless (FR-14).
 
+### 6.4 Delivery of an event
+
+```mermaid
+stateDiagram-v2
+  [*] --> STORED: written with the change, in one transaction
+  STORED --> PUBLISHED: relay added it to the stream
+  PUBLISHED --> DELIVERED: a consumer group received it
+  DELIVERED --> ACKNOWLEDGED: effect and position stored, then acknowledged
+  DELIVERED --> DELIVERED: consumer crashed, entry claimed again after 30 s
+  ACKNOWLEDGED --> [*]
+```
+
+An event can be published twice (relay crashed after adding, before marking) and delivered twice (consumer crashed
+after storing, before acknowledging). Neither has a second effect, because a reader stores the effect together with
+the last number it has processed and skips every event up to that number (FR-07, FR-22).
+
 ---
 
 ## 7. Data
@@ -468,8 +546,12 @@ RELEASED without a preceding HELD is intended. It is the mark that makes a delay
 | Trip | customer, car, tariff, state, times, end position, price | Trips | personal, movement | position 90 days, rest 10 years |
 | Damage report | car, reporter, severity, text, last driver | Damage | personal | until settled |
 | Ride | trip, car, customer | Damage | personal | 1 year |
-| Event | number, type, data, time | the publishing service | as its content | 30 days |
-| Position on the map | free cars with place and charge | Map, in memory | public | none |
+| Event in the outbox | number, type, data, time, trace, time of publishing | the publishing service, in its database | as its content | 30 days |
+| Event in the stream | the same, as a stream entry | the publishing service, in Redis | as its content | 7 days |
+| Position of a reader | stream, last number processed | the reading service | technical | as long as the reader exists |
+| Position on the map | free cars with place and charge | Map, in Redis | public | none, rebuilt from events |
+| Withdrawn token | token number or customer, time of withdrawal | Gateway, in Redis | pseudonymous | until the token would have expired |
+| Trace | services, calls, times, trip number | Operations, in Jaeger | pseudonymous | 7 days |
 
 ### 7.2 Rules for data
 
@@ -478,7 +560,9 @@ RELEASED without a preceding HELD is intended. It is the mark that makes a delay
    Trips, the number of debts copies from Payments.
 3. A copy may be late, but it shall become correct without manual work (FR-07, FR-22).
 4. The name and the e-mail address exist only in Accounts. All other services know a meaningless identifier (CON-02).
+   This also holds for events, traces, metrics and log lines (QR-13).
 5. The start position of a trip is not stored, because no requirement needs it (CON-02).
+6. Every service reaches only its own database. Its login role has no right to connect to another one (ADR-03).
 
 ### 7.3 Invariants at rest
 
@@ -493,6 +577,37 @@ These sentences are executable in `tests/world.py` and are checked by every faul
 | 5 | A customer has at most one active trip. |
 | 6 | No trip is in an intermediate state. |
 
+### 7.4 Where data lives
+
+```mermaid
+flowchart LR
+  subgraph PG[PostgreSQL server]
+    DA[(accounts)]
+    DF[(fleet)]
+    DP[(pricing)]
+    DY[(payments)]
+    DT[(trips)]
+    DD[(damage)]
+  end
+  subgraph RD[Redis]
+    ST[[one stream per publisher]]
+    GEO[(map: free cars)]
+    LIM[(rate limits, withdrawn tokens)]
+  end
+  Accounts --> DA
+  Fleet --> DF
+  Pricing --> DP
+  Payments --> DY
+  Trips --> DT
+  Damage --> DD
+  Map --> GEO
+  Gateway --> LIM
+  DF & DY & DT & DD -. outbox, relay .-> ST
+```
+
+Each database contains the tables of its service, its outbox and the positions of its readers. Redis holds nothing that
+cannot be rebuilt: streams are refilled from the outboxes, the map from the stream of Fleet, limits start again at zero.
+
 ---
 
 ## 8. Interfaces
@@ -503,12 +618,16 @@ JSON over HTTP. Money in cents, time in seconds since 1970, positions in degrees
 `{"error": "sentence for people"}` and a status: 400 invalid, 401 not signed in, 402 declined, 403 not allowed,
 404 unknown, 409 not possible in this state, 415 not JSON, 422 outside the area, 429 too many, 503 not available.
 
+Every service describes its addresses in OpenAPI 3.1 at `/openapi.json`. The description is produced from the code, so
+it cannot differ from it. It is reachable only inside the internal network.
+
 ### 8.2 Public interface, through the gateway
 
 | Method and address | Who | Purpose | Requirement |
 |---|---|---|---|
 | `POST /accounts` | everybody | register | FR-01 |
 | `POST /accounts/login` | everybody | obtain a token | FR-02 |
+| `POST /accounts/logout-everywhere` | customer | withdraw all tokens *(planned)* | FR-43 |
 | `GET /accounts/me` | customer | own data and number of debts | FR-04 |
 | `POST /accounts/{id}/verify` | staff | verify a licence | FR-03 |
 | `GET /map?lat&lon` | everybody | free cars nearby | FR-05 |
@@ -533,6 +652,7 @@ Not reachable from outside (FR-32). Every step may be repeated any number of tim
 | Provider | Address | Caller | Meaning | Undone by |
 |---|---|---|---|---|
 | Accounts | `GET /internal/accounts/{id}/may-drive` | Trips | check BR-01 | not necessary |
+| Accounts | `GET /internal/keys` | Gateway | public keys for verifying tokens | not necessary |
 | Pricing | `GET /internal/tariffs/current` | Trips | tariff at the start | not necessary |
 | Pricing | `POST /internal/quotes` | Trips | price of a duration | not necessary |
 | Payments | `POST /internal/payments/{trip}/hold` | Trips | block money | `release` |
@@ -542,13 +662,17 @@ Not reachable from outside (FR-32). Every step may be repeated any number of tim
 | Fleet | `POST /internal/cars/{id}/untake` | Trips | lock, leave a mark | none |
 | Fleet | `POST /internal/cars/{id}/give-back` | Trips | check the area, lock | none |
 
-| Event | Publisher | Reader | Effect |
-|---|---|---|---|
-| CarChanged | Fleet | Map | position and state on the map |
-| TripStarted, TripEnded | Trips | Damage | last driver |
-| TripPaid, TripUnpaid | Trips | none yet (FR-38) | |
-| CaptureFailed, DebtPaid | Payments | Accounts | number of debts plus or minus one |
-| SeriousDamage, DamageRepaired | Damage | Fleet | car out of service or back |
+| Event | Publisher | Stream | Reader | Effect |
+|---|---|---|---|---|
+| CarChanged | Fleet | `fleet.events` | Map | position and state on the map |
+| TripStarted, TripEnded | Trips | `trips.events` | Damage | last driver |
+| TripPaid, TripUnpaid | Trips | `trips.events` | none yet (FR-38) | |
+| CaptureFailed, DebtPaid | Payments | `payments.events` | Accounts | number of debts plus or minus one |
+| SeriousDamage, DamageRepaired | Damage | `damage.events` | Fleet | car out of service or back |
+
+Every event has the same envelope: the publishing service, its number in the outbox of that service, the type, the time,
+the trace context [4] and the data. The number orders the events of one publisher and lets a reader skip events it has
+already processed.
 
 ### 8.4 Neighbouring systems
 
@@ -562,15 +686,26 @@ Not reachable from outside (FR-32). Every step may be repeated any number of tim
 Two pages without a framework: the app for customers (map, reservation, running trip, bill, debt, damage) and the page
 for operations (cars, unfinished trips, damage reports). Both shall work in a current browser without installation.
 
+### 8.6 Interfaces for operation
+
+| Address or channel | Offered by | Used by | Purpose |
+|---|---|---|---|
+| `GET /health/live` | every service | Docker | the process runs; restarted if not |
+| `GET /health/ready` | every service | Docker, gateway | database and Redis reachable, replay finished; no traffic before |
+| `GET /metrics` | every service | Prometheus | request rate, errors, duration, state of every circuit breaker, age of the oldest unsent outbox row, entries waiting in each consumer group, number of unfinished trips |
+| OTLP | every service | OpenTelemetry Collector | traces and log lines with the trace number |
+| HTTP header `traceparent` | every call | the next service | continues the trace of the request [4] |
+
 ---
 
 ## 9. Quality requirements
 
-Each requirement is a scenario with a number. The last column shows what was measured on the development computer
-(Windows 11, 8 threads, Python 3.14, all processes on one machine, SQLite with a synchronous write for every commit).
-Payment provider and car are simulated without delay, so their real response times come on top.
+Each requirement is a scenario with a number. The last column shows what was measured on a prototype of the system
+(Windows 11, 8 threads, Python 3.14, all processes on one machine, standard library only, SQLite with a synchronous
+write for every commit). Payment provider and car are simulated without delay, so their real response times come on
+top. Every value shall be measured again in the environment of section 2.7 (ADR.md, order of implementation, step 7).
 
-| ID | Quality | Scenario | Required | Measured [3] |
+| ID | Quality | Scenario | Required | Measured on the prototype [3] |
 |---|---|---|---|---|
 | **QR-01** | Consistency | At every remote call of a trip, a request is lost, arrives much too late, its answer is lost, or the caller crashes before or after it. Alone and in pairs, continued at once or much too late. | no violated invariant (7.3) | 1,870 scenarios, 0 violations |
 | **QR-02** | Recoverability | Trips, Payments and Fleet are killed at random moments while 12 customers start and end trips. | no violated invariant, at rest within 10 s | 45 kills, 2,922 trips, 0 violations, 0.2 s |
@@ -584,11 +719,15 @@ Payment provider and car are simulated without delay, so their real response tim
 | **QR-10** | Independence | Many people look at the map at full load. Others reserve cars. | reservation at most 1.5 times slower | 2.4 ms instead of 2.0 ms (6.0 ms if Fleet answered the map itself) |
 | **QR-11** | Security | Payment cards are known to one service only. | no other service contains or stores a token | automatic check F12 |
 | **QR-12** | Security | Somebody outside calls an internal address, or sends identity headers directly. | 404 or no identity | automatic checks F09, FR-32 |
-| **QR-13** | Privacy | Name and e-mail address leave Accounts. | never | no event and no internal answer contains them |
+| **QR-13** | Privacy | Name and e-mail address leave Accounts. | never, also not in events, traces, metrics or log lines | no event and no internal answer contains them |
 | **QR-14** | Modifiability | A service is rewritten by another team. | no other service is touched, the service has fewer than 250 lines | automatic checks F01, F02, F03 |
 | **QR-15** | Testability | All services run in one process, and a fault can be placed at any call. | complete suite below 60 s | 15 s |
-| **QR-16** | Recoverability | An instance of the map starts with an empty memory and 100,000 events. | complete within 30 s | 5.3 s |
+| **QR-16** | Recoverability | The read model of the map starts empty and 100,000 events have to be applied. | complete within 30 s | 5.3 s |
 | **QR-17** | Operability | A trip is stuck. | state, attempts and reason visible without reading log files | FR-31 |
+| **QR-18** | Observability | A trip is slow or stuck. Operations want to know which service it waits for. | the trace of the trip is found by its number within one minute and shows every call and event | not yet measured |
+| **QR-19** | Deployability | A developer starts the whole system on a new computer with Docker. | one command, ready within 2 minutes after the images are built, no manual step | not yet measured |
+| **QR-20** | Security | A customer signs out on all devices, and a stolen token is used afterwards. | refused within one minute | not yet measured |
+| **QR-21** | Recoverability, events | Redis is restarted, a relay crashes after publishing, and a reader crashes after storing an effect, while 12 customers start and end trips. | no event lost, none effective twice, all readers up to date within 10 s after Redis is back | not yet measured |
 
 **Order of importance.** If two qualities conflict, the earlier one wins: QR-01, QR-03, QR-11, QR-09, QR-06, QR-04. The
 order is used in [ADR.md](ADR.md), for example where availability at the end of a trip is preferred to immediate billing.
@@ -610,10 +749,13 @@ are marked as such.
 | Views of the map at the peak | 0.69 × 30 (ASM-03) | 20.7 per second |
 | **Required, tenfold reserve** | 20.7 × 10 | **207 views per second** |
 | Data per year | 20,667 × 365 trips × about 1 kB over all services | about 7.5 GB |
+| Events per day (estimate) | 20,667 trips × about 10 events | about 207,000 |
+| Streams in Redis, 7 days | 207,000 × 7 × about 0.5 kB | about 0.7 GB |
+| Map in Redis | 4,133 cars × about 0.2 kB | below 1 MB |
 
 **Consequence.** The load is small for one city and even for an average provider. It does not justify a distributed
 system. What justifies it are the goals G2 to G5 together with ASM-01. This is stated here on purpose, because the
-opposite is often claimed.
+opposite is often claimed. One PostgreSQL server and one Redis instance carry this load with a wide margin.
 
 ---
 
@@ -624,14 +766,17 @@ opposite is often claimed.
 | ID | Risk | Probability | Damage | Measure |
 |---|---|---|---|---|
 | **RSK-01** | ASM-01 is wrong: one team runs seven services and spends its time on operation. | medium | high | Boundaries are kept clean, so that services can be joined into one process. The test environment already does this. |
-| **RSK-02** | Fleet fails. Reserving, starting and ending are impossible. | low | high | Restart within seconds, the end is recorded and repeated. Second instance with a replicated database as a later step. |
+| **RSK-02** | Fleet fails. Reserving, starting and ending are impossible. | low | high | Restarted by Docker within seconds, the end is recorded and repeated. With PostgreSQL, a second instance of Fleet can run (ADR-03). |
 | **RSK-03** | Trips fails while people drive. They cannot end their trips. | low | high | As RSK-02. The recorded state allows a replacement to continue at once. |
 | **RSK-04** | The payment provider carries out an operation twice in spite of the key. | low | high | Daily comparison of both records *(planned)*. |
-| **RSK-05** | All bills are processed by one loop. After a long outage of Payments they queue up. | medium | medium | Measured: 960 waiting bills take 5.9 s. Several workers as a later step (ADR-05). |
-| **RSK-06** | Events are never deleted, and the replay of the map grows. | certain | low | Snapshot and retention *(planned, ADR-08)*. |
+| **RSK-05** | After a long outage of Payments, many bills wait. | medium | medium | Several workers share the waiting trips with `SKIP LOCKED` (ADR-05). On the prototype, one loop needed 5.9 s for 960 waiting bills. |
+| **RSK-06** | Events pile up, and rebuilding the map takes longer over time. | medium | low | Outbox rows are deleted after 30 days, streams keep 7 days, and the map does not replay at every start (ADR-07, ADR-08). |
 | **RSK-07** | A customer starts a second trip while the first one is still being billed, and has no money. | low | low | Accepted: BR-05 limits the loss, and the debt closes the account afterwards. |
-| **RSK-08** | The shared key between gateway and services is stolen. | low | high | Separate keys or certificates per service *(planned, ADR-09)*. |
-| **RSK-09** | An identity token is stolen. It is valid until it expires. | medium | medium | Short validity and a list of withdrawn tokens *(planned, ADR-09)*. |
+| **RSK-08** | The shared key between gateway and services is stolen. | low | high | Services have no published ports (ADR-14). Certificates per service *(planned, ADR-09)*. |
+| **RSK-09** | An identity token is stolen. It is valid until it expires. | medium | medium | Tokens are valid 15 minutes and can be withdrawn (FR-43, ADR-09). |
+| **RSK-10** | Redis fails. Events, the map and the rate limit depend on it. | low | medium | Events wait in the outboxes and nothing is lost. Ending a trip does not need Redis (G2). Redis with persistence, and a replica *(planned)*. |
+| **RSK-11** | More parts to run: a developer without Docker cannot start the system. | medium | low | The in-process test level needs neither Docker nor a database server (ADR-16). |
+| **RSK-12** | Moving to the new infrastructure changes behaviour unnoticed. | medium | high | Services move one at a time. After each step, the same tests, planted faults and invariants run (ADR.md, order of implementation). |
 
 ### 11.2 Open points
 
@@ -641,13 +786,14 @@ opposite is often claimed.
 | 2 | May the end of a trip be accepted if the car does not confirm the lock? | operation | fleet, legal |
 | 3 | How long may the end position of a trip be stored? | operation | data protection |
 | 4 | Does the 50 EUR hold discourage customers with debit cards? | pricing decision | product |
+| 5 | Are PostgreSQL and Redis operated by the team or bought as managed services? | operation | operations |
 
 ---
 
 ## 12. Traceability
 
 The column *Checks* names test classes in `tests/test_services.py`. The test suite fails if an implemented requirement
-has no test (check F17).
+has no test (check F16).
 
 | Requirement | Use case | Rules | Goal | Decision | Checks |
 |---|---|---|---|---|---|
@@ -668,7 +814,7 @@ has no test (check F17).
 | FR-21 | UC-03 | BR-10 | G1 | ADR-05, ADR-11 | End |
 | FR-22 | UC-04 | BR-11 | G1 | ADR-07, ADR-11 | End, Events |
 | FR-23 | UC-04 | BR-01, BR-11 | G2 | ADR-07, ADR-11 | End |
-| FR-24, FR-25 | UC-07 | BR-07, BR-08, CON-05 | G5 | ADR-02 | Pricing |
+| FR-24, FR-25 | UC-07 | BR-07, BR-08, CON-04 | G5 | ADR-02, ADR-13 | Pricing |
 | FR-26, FR-29 | UC-05 | | G3 | ADR-07 | Damage |
 | FR-27, FR-28 | UC-05 | BR-04, BR-12 | G3 | ADR-07 | Damage |
 | FR-30 | | BR-04 | | ADR-02 | Operations |
@@ -678,16 +824,22 @@ has no test (check F17).
 | FR-35 | all | | G3 | ADR-10 | Calls, Gateway |
 | FR-36 | all | | G1 | ADR-10 | Repetition, Gateway |
 | FR-37, FR-38, FR-39, FR-40, FR-41, FR-42 | UC-03, UC-06 | CON-02 | | open | planned |
+| FR-43 | UC-06 | | G4 | ADR-09 | planned |
+| FR-44 | UC-08 | CON-02 | G6 | ADR-15 | planned |
 | QR-01, QR-02 | UC-02, UC-03 | CON-03, BR-10 | G1 | ADR-04, ADR-05 | Saga, `bench.py` e1, e2 |
 | QR-03 | UC-03 | | G2, G3 | ADR-01, ADR-06 | `bench.py` e3 |
 | QR-04, QR-05 | UC-02, UC-03 | | | ADR-01, ADR-10 | `bench.py` e4 |
-| QR-06, QR-07, QR-10, QR-16 | UC-01 | | G3 | ADR-08 | `bench.py` e5 |
+| QR-06, QR-07, QR-10, QR-16 | UC-01 | | G3 | ADR-07, ADR-08 | `bench.py` e5 |
 | QR-08 | UC-02, UC-03 | | | ADR-03 | `bench.py` e7 |
 | QR-09 | UC-02, UC-03 | | G3 | ADR-10 | `bench.py` e6 |
-| QR-11, QR-12, QR-13 | | CON-01, CON-02 | G4 | ADR-09, ADR-11 | F09, F12, Access, Gateway |
+| QR-11, QR-12, QR-13 | | CON-01, CON-02 | G4 | ADR-09, ADR-11, ADR-15 | F09, F12, Access, Gateway |
 | QR-14 | | | G5 | ADR-01, ADR-02, ADR-12 | F01, F02, F03, F13 |
-| QR-15 | | CON-04 | G5 | ADR-12 | `tests/world.py` |
-| QR-17 | UC-08 | | G1 | ADR-04 | Operations |
+| QR-15 | | | G5 | ADR-12, ADR-16 | `tests/world.py` |
+| QR-17 | UC-08 | | G1, G6 | ADR-04, ADR-15 | Operations |
+| QR-18 | UC-08 | CON-02 | G6 | ADR-15 | planned |
+| QR-19 | | CON-05 | G5 | ADR-14 | planned |
+| QR-20 | UC-06 | | G4 | ADR-09 | planned |
+| QR-21 | UC-02, UC-03 | | G1 | ADR-07 | planned |
 
 ---
 
@@ -695,16 +847,18 @@ has no test (check F17).
 
 | Method | What it proves | Command |
 |---|---|---|
-| **Behaviour tests** with simulated network | every implemented functional requirement | `python -m unittest discover -s tests` |
+| **Behaviour tests** with simulated network | every implemented functional requirement | `pytest`, or `python -m unittest discover -s tests` |
 | **Fault injection** at each call and each state change | FR-17, QR-01 | contained in the tests, extended to pairs by `python bench.py e1` |
-| **Architecture checks** F01 to F20 | decisions, form and wording of the documents | contained in the tests |
+| **Architecture checks** F01 to F19 | decisions, form and wording of the documents | contained in the tests |
 | **Planted faults** | that the tests notice mistakes | `python tests/planted_faults.py` |
+| **Integration tests** against real PostgreSQL and Redis *(planned)* | locks, streams and migrations behave as on the simulated level | `pytest -m integration`, containers started by Testcontainers |
 | **Measurements** with real processes | the numbers in section 9 | `python bench.py` |
-| **Demonstration** | the use cases, for people | `python demo.py` |
+| **Demonstration** | the use cases, for people | `docker compose up`, or `python demo.py` without containers |
 
 **Acceptance.** The system is accepted if (1) all tests pass, (2) every planted fault is detected, (3) every value in
 section 9 fulfils its requirement, and (4) the demonstration completes with the last line
 `open sagas: 0 | money still blocked: 0`.
 
 **What this does not prove.** Nothing has been tested with a real payment provider, a real car, a real network between
-computers, or real customers. Encryption of the traffic, monitoring and backups are not implemented.
+computers, or real customers. Encryption of the traffic and backups are not implemented. Monitoring is specified but not yet
+built.
